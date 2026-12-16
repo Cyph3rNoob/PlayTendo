@@ -28,6 +28,8 @@ struct SettingsView: View {
 #if DEBUG && targetEnvironment(simulator)
     /// Boutique d'essai du simulateur : confirmation qui imite celle de l'App Store.
     @State private var confirmingTestPurchase = false
+    /// Demande de note d'essai : la fenêtre d'Apple après 15 s de jeu, à chaque partie (`ReviewPrompt`).
+    @AppStorage(ReviewPrompt.testKey) private var reviewPromptTest = false
 #endif
 #endif
     @State private var vpnConnected = false
@@ -85,7 +87,7 @@ struct SettingsView: View {
 
     /// Rubriques des Réglages : une ligne par rubrique sur l'accueil (iPhone, iPad), une page dans la barre de gauche (Mac).
     private enum Page: String, CaseIterable, Identifiable {
-        case appearance, play, turbo, online, keyboard, systemFiles, folders
+        case appearance, play, skins, turbo, online, keyboard, systemFiles, folders
 
         var id: String { rawValue }
 
@@ -93,6 +95,7 @@ struct SettingsView: View {
             switch self {
             case .appearance: tr("Apparence")
             case .play: tr("En jeu")
+            case .skins: tr("Skins")
             case .turbo: tr("Mode turbo (JIT)")
             case .online: tr("En ligne")
             case .keyboard: tr("Clavier")
@@ -105,6 +108,7 @@ struct SettingsView: View {
             switch self {
             case .appearance: tr("Langue, thème, son au démarrage")
             case .play: tr("Performances, vibrations, Rumble Pak N64")
+            case .skins: tr("Apparence des boutons, par console")
             case .turbo: tr("État, activation, ce qu'il faut")
             case .online: EmulatorSession.engineInstalled(for: .nds) ? tr("RetroAchievements, DS en ligne") : "RetroAchievements"
             case .keyboard, .folders: ""
@@ -116,6 +120,7 @@ struct SettingsView: View {
             switch self {
             case .appearance: "paintpalette"
             case .play: "gamecontroller"
+            case .skins: "paintbrush.pointed"
             case .turbo: "bolt"
             case .online: "globe"
             case .keyboard: "keyboard"
@@ -145,9 +150,9 @@ struct SettingsView: View {
 
 #if os(iOS) && PLAYTENDO_APPSTORE
         // Version App Store : pas de mode turbo (JIT interdit).
-        static var visible: [Page] { [.appearance, .play, .online] + (hasSystemFiles ? [.systemFiles] : []) }
+        static var visible: [Page] { [.appearance, .play, .skins, .online] + (hasSystemFiles ? [.systemFiles] : []) }
 #elseif os(iOS)
-        static var visible: [Page] { [.appearance, .play, .turbo, .online] + (hasSystemFiles ? [.systemFiles] : []) }
+        static var visible: [Page] { [.appearance, .play, .skins, .turbo, .online] + (hasSystemFiles ? [.systemFiles] : []) }
 #else
         static var visible: [Page] { [.appearance, .play, .online, .keyboard] + (hasSystemFiles ? [.systemFiles] : []) + [.folders] }
 #endif
@@ -162,6 +167,13 @@ struct SettingsView: View {
             guard let name = achievements.userName else { return nil }
             return (name, Neon.dim)
         case .systemFiles: return missingSystemFile ? (tr("Manquant"), Neon.magenta) : nil
+        case .skins:
+#if os(iOS)
+            let count = SkinLibrary.shared.skins.count
+            return count > 0 ? ("\(count)", Neon.dim) : nil
+#else
+            return nil
+#endif
         case .play, .keyboard, .folders: return nil
         }
     }
@@ -200,7 +212,7 @@ struct SettingsView: View {
 #if PLAYTENDO_VITA
             vitaSection
 #endif
-        case .keyboard, .folders:
+        case .skins, .keyboard, .folders:
             EmptyView()
         }
     }
@@ -223,10 +235,15 @@ struct SettingsView: View {
             .navigationTitle(tr("Réglages"))
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: Page.self) { page in
-                List { sections(of: page) }
-                    .id(theme)
-                    .navigationTitle(page.title)
-                    .navigationBarTitleDisplayMode(.inline)
+                if page == .skins {
+                    SkinsView()
+                        .id(theme)
+                } else {
+                    List { sections(of: page) }
+                        .id(theme)
+                        .navigationTitle(page.title)
+                        .navigationBarTitleDisplayMode(.inline)
+                }
             }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -643,6 +660,10 @@ struct SettingsView: View {
                     Button(tr("Confidentialité des pubs")) { ads.showPrivacyOptions() }
                 }
             }
+#if DEBUG && targetEnvironment(simulator)
+            Toggle(tr("Boutique d'essai (simulateur)"), isOn: $adFree.forcesTestStore)
+            Toggle(tr("Demande de note d'essai (simulateur)"), isOn: $reviewPromptTest)
+#endif
         } header: {
             Text(tr("PlayTendo sans pubs"))
         } footer: {

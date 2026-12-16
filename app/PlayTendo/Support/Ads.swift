@@ -101,19 +101,22 @@ final class Ads: NSObject, ObservableObject, FullScreenContentDelegate {
         loadInterstitial()
     }
 
-    /// Partie quittée (la partie est déjà refermée) : pub plein écran si le délai est passé.
-    func gameEnded() {
-        guard showsAds else { return }
+    /// Partie quittée (la partie est déjà refermée) : pub plein écran si le délai est passé. Vrai si une pub
+    /// s'ouvre (la bibliothèque ne demande alors pas de note, `ReviewPrompt`).
+    @discardableResult
+    func gameEnded() -> Bool {
+        guard showsAds else { return false }
         let now = Date()
         guard now.timeIntervalSince(launchDate) >= Self.firstInterstitialDelay,
-              now.timeIntervalSince(lastInterstitial ?? .distantPast) >= Self.interstitialGap else { return }
+              now.timeIntervalSince(lastInterstitial ?? .distantPast) >= Self.interstitialGap else { return false }
         guard let ad = interstitial else {
             loadInterstitial()
-            return
+            return false
         }
         interstitial = nil
         lastInterstitial = now
         ad.present(from: nil)
+        return true
     }
 
     /// Réglages › Confidentialité des pubs : formulaire de Google pour changer ses choix.

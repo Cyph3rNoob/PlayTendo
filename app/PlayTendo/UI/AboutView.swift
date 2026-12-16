@@ -285,6 +285,16 @@ struct AboutView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
 #endif
+#if os(iOS)
+                    // Skins intégrés : leurs licences demandent de créditer leurs auteurs.
+                    let skinCredits = SkinLibrary.shared.bundledCredits
+                    if !skinCredits.isEmpty {
+                        let list = skinCredits.map { "\($0.author) (\($0.skins.joined(separator: ", ")))" }.joined(separator: " ; ")
+                        Text(tr("Skins intégrés : \(list). Partagés par leurs auteurs, qui permettent de les modifier et de les partager en les créditant."))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+#endif
                 }
 
                 Section {

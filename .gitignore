@@ -34,3 +34,16 @@ notes-privees/
 vitrine/assets/covers/
 # Kits de Google de la version App Store (pubs, consentement) : téléchargés par scripts/fetch_googleads.sh
 libs/googleads/
+# Vidéos promo, modèles 3D sous licence, captures App Store, enregistrements d'écran (≈ 1 Go) : hors du dépôt
+promo/
+# Brouillon de vitrine (à l'utilisateur)
+vitrine2/
+# Images disque de l'app Mac
+*.dmg
+
+# Skins (Delta, Manic EMU) et captures de leurs licences : jamais dans le dépôt (décision du 2026-12-16). Les skins
+# intégrés à l'app seront copiés dans l'app au moment de la compilation, depuis un dossier hors du dépôt.
+*.deltaskin
+*.manicskin
+art/*License.png
+skins-integres/

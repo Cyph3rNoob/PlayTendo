@@ -20,11 +20,23 @@ final class TouchControlsView: UIView {
         }
     }
     var scheme: ControlScheme = .nes { didSet { setNeedsDisplay() } }
+    /// Zones d'un skin importé (vide : boutons de PlayTendo). Le skin dessine ses boutons lui-même.
+    var skinZones: [SkinZone] = [] {
+        didSet {
+            guard skinZones != oldValue else { return }
+            // Disposition changée (rotation) : les doigts posés sur l'ancienne sont relâchés.
+            releaseSkinTouches()
+            updateSkinImages()
+            setNeedsDisplay()
+        }
+    }
     var onButton: ((PTButton, Bool) -> Void)?
     /// Stick analogique (0 = gauche, 1 = droit) ; x et y de -1 à 1, y vers le bas.
     var onAnalog: ((UInt32, CGFloat, CGFloat) -> Void)?
     var onPointer: ((CGPoint, Bool) -> Void)?
     var onMenu: (() -> Void)?
+    /// Bouton d'un skin qui commande l'app (sauvegarde rapide, avance rapide…) : appuyé (vrai) ou relâché.
+    var onSkinCommand: ((SkinCommand, Bool) -> Void)?
     /// Appelé quand on touche l'écran ailleurs que sur le bouton menu.
     var onTouchDown: (() -> Void)?
 
@@ -33,7 +45,14 @@ final class TouchControlsView: UIView {
         /// Stick 0 (gauche) ou 1 (droit, PS2).
         case stick(Int)
         case pointer
-        case menu
+        /// Bouton menu (celui de PlayTendo ou celui du skin) : ouvert au relâché, si le doigt est encore dessus.
+        case menu(CGRect)
+        /// Zone d'un skin (son numéro) et les boutons qu'elle appuie en ce moment.
+        case skin(Int, Set<TouchInput>)
+        /// Stick d'un skin (numéro de la zone).
+        case skinStick(Int)
+        /// Bouton d'un skin qui commande l'app (numéro de la zone).
+        case skinCommand(Int)
     }
 
     private var touches: [ObjectIdentifier: TouchRole] = [:]
@@ -45,6 +64,17 @@ final class TouchControlsView: UIView {
     private let haptics = UIImpactFeedbackGenerator(style: .light)
     /// Têtes des sticks : des calques à part, déplacés seuls quand le doigt bouge (sans redessiner les boutons).
     private let knobLayers = [CAShapeLayer(), CAShapeLayer()]
+    /// Sticks d'un skin : position du doigt (de -1 à 1) et image de la tête, par numéro de zone.
+    private var skinStickOffsets: [Int: CGPoint] = [:]
+    private var skinThumbLayers: [Int: CALayer] = [:]
+    /// Images des boutons du skin (Manic EMU), par numéro de zone, et halo des boutons appuyés (au-dessus d'elles).
+    private var skinPictureLayers: [Int: CALayer] = [:]
+    private let highlightLayer: CAShapeLayer = {
+        let halo = CAShapeLayer()
+        halo.fillColor = UIColor(white: 1, alpha: 0.22).cgColor
+        halo.actions = ["path": NSNull()]
+        return halo
+    }()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -70,9 +100,11 @@ final class TouchControlsView: UIView {
             let id = ObjectIdentifier(touch)
             if let menu = layout.controls.first(where: { $0.element == .menu }),
                menu.frame.insetBy(dx: -8, dy: -8).contains(point) {
-                self.touches[id] = .menu
+                self.touches[id] = .menu(menu.frame)
                 menuHighlighted = true
                 setNeedsDisplay()
+            } else if !skinZones.isEmpty {
+                self.touches[id] = beginSkinTouch(at: point)
             } else if let index = stickIndex(at: point) {
                 self.touches[id] = .stick(index)
                 moveStick(index, to: point)
@@ -104,6 +136,10 @@ final class TouchControlsView: UIView {
                 moveStick(index, to: point)
             case .pointer:
                 sendPointer(point, pressed: true)
+            case .skin(let zone, _):
+                self.touches[id] = moveSkinTouch(from: zone, to: point)
+            case .skinStick(let zone):
+                moveSkinStick(zone, to: point)
             default:
                 break
             }
@@ -123,18 +159,24 @@ final class TouchControlsView: UIView {
         for touch in touches {
             let id = ObjectIdentifier(touch)
             switch self.touches[id] {
-            case .menu:
+            case .menu(let frame):
                 menuHighlighted = false
                 setNeedsDisplay()
-                let point = touch.location(in: self)
-                if !cancelled, let menu = layout.controls.first(where: { $0.element == .menu }),
-                   menu.frame.insetBy(dx: -16, dy: -16).contains(point) {
+                if !cancelled, frame.insetBy(dx: -16, dy: -16).contains(touch.location(in: self)) {
                     onMenu?()
                 }
             case .pointer:
                 sendPointer(touch.location(in: self), pressed: false)
             case .stick(let index):
                 setStick(index, .zero)
+            case .skinStick(let zone):
+                setSkinStick(zone, .zero)
+            case .skinCommand(let zone):
+                if zone < skinZones.count, case .press(_, let command?) = skinZones[zone].kind, command == .fastForward {
+                    holdingFastForward = false
+                    onSkinCommand?(.fastForward, false)
+                }
+                setNeedsDisplay()
             default:
                 break
             }
@@ -230,7 +272,10 @@ final class TouchControlsView: UIView {
     private func update() {
         var now = Set<TouchInput>()
         for role in touches.values {
-            if case .inputs(let set) = role { now.formUnion(set) }
+            switch role {
+            case .inputs(let set), .skin(_, let set): now.formUnion(set)
+            default: break
+            }
         }
         guard now != pressed else { return }
         let added = now.subtracting(pressed)
@@ -315,6 +360,254 @@ final class TouchControlsView: UIView {
         }
     }
 
+    // MARK: Skin
+
+    /// Avance rapide tenue par un bouton du skin (relâchée si la disposition change sous le doigt).
+    private var holdingFastForward = false
+
+    /// Premier toucher sur un skin. Ordre : un bouton dessiné sous le doigt, puis l'écran tactile, puis un bouton
+    /// dont la zone élargie est touchée (les marges des boutons ne mordent pas sur l'écran tactile).
+    private func beginSkinTouch(at point: CGPoint) -> TouchRole {
+        let onTouchScreen = layout.touchScreen?.frame.contains(point) ?? false
+        guard let zone = skinZone(at: point, extended: !onTouchScreen) else {
+            if onTouchScreen, !touches.values.contains(where: { if case .pointer = $0 { true } else { false } }) {
+                sendPointer(point, pressed: true)
+                return .pointer
+            }
+            onTouchDown?()
+            return .inputs([])
+        }
+        switch skinZones[zone].kind {
+        case .press(_, .menu?):
+            setNeedsDisplay()
+            return .menu(skinZones[zone].hitFrame)
+        case .press(_, let command?):
+            onTouchDown?()
+            haptics.impactOccurred(intensity: 0.6)
+            if command == .fastForward { holdingFastForward = true }
+            onSkinCommand?(command, true)
+            setNeedsDisplay()
+            return .skinCommand(zone)
+        case .press(let inputs, nil):
+            onTouchDown?()
+            return .skin(zone, inputs)
+        case .directional:
+            onTouchDown?()
+            return .skin(zone, directionInputs(zone, point))
+        case .stick:
+            onTouchDown?()
+            moveSkinStick(zone, to: point)
+            return .skinStick(zone)
+        case .decoration:
+            onTouchDown?()
+            return .inputs([])
+        }
+    }
+
+    /// Doigt qui glisse : la croix suit sa direction ; passé sur un autre bouton, il appuie celui-là (les commandes de
+    /// l'app et les sticks ne se prennent qu'au premier toucher).
+    private func moveSkinTouch(from zone: Int, to point: CGPoint) -> TouchRole {
+        if zone < skinZones.count, case .directional = skinZones[zone].kind, skinZones[zone].hitFrame.contains(point) {
+            return .skin(zone, directionInputs(zone, point))
+        }
+        guard let next = skinZone(at: point, extended: true) else { return .skin(zone, []) }
+        switch skinZones[next].kind {
+        case .press(let inputs, nil): return .skin(next, inputs)
+        case .directional: return .skin(next, directionInputs(next, point))
+        default: return .skin(zone, [])
+        }
+    }
+
+    /// Zone sous le doigt : celle dont le dessin est touché (la plus petite si elles se chevauchent), sinon, si
+    /// `extended`, celle dont la zone élargie est touchée et dont le centre est le plus proche.
+    private func skinZone(at point: CGPoint, extended: Bool) -> Int? {
+        func area(_ zone: Int) -> CGFloat { skinZones[zone].frame.width * skinZones[zone].frame.height }
+        func distance(_ zone: Int) -> CGFloat {
+            hypot(point.x - skinZones[zone].frame.midX, point.y - skinZones[zone].frame.midY)
+        }
+        // Les images seules (boutons que PlayTendo n'utilise pas) ne se touchent pas.
+        let usable = skinZones.indices.filter { skinZones[$0].kind != .decoration }
+        if let direct = usable.filter({ skinZones[$0].frame.contains(point) }).min(by: { area($0) < area($1) }) {
+            return direct
+        }
+        guard extended else { return nil }
+        return usable.filter { skinZones[$0].hitFrame.contains(point) }.min { distance($0) < distance($1) }
+    }
+
+    /// Croix ou boutons C d'un skin : 8 directions selon l'angle depuis le centre de la zone, rien tout au centre.
+    private func directionInputs(_ zone: Int, _ point: CGPoint) -> Set<TouchInput> {
+        guard zone < skinZones.count, case .directional(let up, let down, let left, let right) = skinZones[zone].kind else { return [] }
+        let frame = skinZones[zone].frame
+        let dx = (point.x - frame.midX) / max(frame.width / 2, 1)
+        let dy = (point.y - frame.midY) / max(frame.height / 2, 1)
+        guard hypot(dx, dy) > 0.18 else { return [] }
+        var angle = atan2(dy, dx) * 180 / .pi
+        if angle < 0 { angle += 360 }
+        let sectors: [[TouchInput]] = [[right], [right, down], [down], [down, left], [left], [left, up], [up], [up, right]]
+        return Set(sectors[Int((angle + 22.5) / 45) % 8])
+    }
+
+    /// Stick d'un skin : à fond un peu avant le bord de sa zone ; le doigt le garde même s'il en sort.
+    private func moveSkinStick(_ zone: Int, to point: CGPoint) {
+        guard zone < skinZones.count else { return }
+        let frame = skinZones[zone].frame
+        var x = (point.x - frame.midX) / max(frame.width / 2 * 0.75, 1)
+        var y = (point.y - frame.midY) / max(frame.height / 2 * 0.75, 1)
+        let length = hypot(x, y)
+        if length > 1 {
+            x /= length
+            y /= length
+        }
+        setSkinStick(zone, CGPoint(x: x, y: y))
+    }
+
+    private func setSkinStick(_ zone: Int, _ offset: CGPoint) {
+        guard zone < skinZones.count, case .stick(let index, _, _) = skinZones[zone].kind,
+              offset != (skinStickOffsets[zone] ?? .zero) else { return }
+        skinStickOffsets[zone] = offset
+        onAnalog?(UInt32(index), offset.x, offset.y)
+        placeSkinThumb(zone)
+    }
+
+    /// Images posées par le skin sur l'écran (Manic EMU) : image de chaque bouton, socles et têtes des sticks.
+    /// Rendues à leur taille quand la disposition change ; le halo des boutons appuyés passe par-dessus.
+    private func updateSkinImages() {
+        for image in skinPictureLayers.values { image.removeFromSuperlayer() }
+        for thumb in skinThumbLayers.values { thumb.removeFromSuperlayer() }
+        skinPictureLayers = [:]
+        skinThumbLayers = [:]
+        skinStickOffsets = [:]
+        var rendered: [String: CGImage] = [:]
+        func image(_ url: URL, _ size: CGSize) -> CGImage? {
+            let key = "\(url.path)|\(Int(size.width))|\(Int(size.height))"
+            if let done = rendered[key] { return done }
+            let made = SkinImage.render(url, maxPixels: max(size.width, size.height) * traitCollection.displayScale)
+            rendered[key] = made
+            return made
+        }
+        func addLayer(_ picture: SkinZone.Picture, depth: CGFloat) -> CALayer? {
+            guard picture.frame.width > 0, picture.frame.height > 0, let content = image(picture.url, picture.frame.size) else { return nil }
+            let shown = CALayer()
+            shown.contents = content
+            shown.contentsGravity = .resizeAspect
+            shown.frame = picture.frame
+            shown.zPosition = depth
+            layer.addSublayer(shown)
+            return shown
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (zone, item) in skinZones.enumerated() {
+            if let background = item.background { _ = addLayer(background, depth: 1) }
+            if let picture = item.picture, let shown = addLayer(picture, depth: 2) { skinPictureLayers[zone] = shown }
+            guard case .stick(_, let url?, let size) = item.kind, size.width > 0, size.height > 0,
+                  let content = image(url, size) else { continue }
+            let thumb = CALayer()
+            thumb.contents = content
+            thumb.contentsGravity = .resizeAspect
+            thumb.bounds = CGRect(origin: .zero, size: size)
+            thumb.zPosition = 3
+            layer.addSublayer(thumb)
+            skinThumbLayers[zone] = thumb
+            placeSkinThumb(zone)
+        }
+        highlightLayer.zPosition = 4
+        if highlightLayer.superlayer == nil { layer.addSublayer(highlightLayer) }
+        CATransaction.commit()
+    }
+
+    private func placeSkinThumb(_ zone: Int) {
+        guard let thumb = skinThumbLayers[zone], zone < skinZones.count else { return }
+        let frame = skinZones[zone].frame
+        let offset = skinStickOffsets[zone] ?? .zero
+        // Course : jusqu'au bord de la zone, au moins un quart de sa largeur.
+        let travelX = max((frame.width - thumb.bounds.width) / 2, frame.width * 0.25)
+        let travelY = max((frame.height - thumb.bounds.height) / 2, frame.height * 0.25)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        thumb.position = CGPoint(x: frame.midX + offset.x * travelX, y: frame.midY + offset.y * travelY)
+        CATransaction.commit()
+    }
+
+    /// Disposition du skin changée : les doigts posés sur ses zones sont relâchés (boutons, sticks, avance rapide).
+    private func releaseSkinTouches() {
+        var released = false
+        for (id, role) in touches {
+            switch role {
+            case .skin, .skinStick, .skinCommand:
+                touches[id] = nil
+                released = true
+            default:
+                break
+            }
+        }
+        guard released else { return }
+        onAnalog?(0, 0, 0)
+        onAnalog?(1, 0, 0)
+        if holdingFastForward { onSkinCommand?(.fastForward, false) }
+        holdingFastForward = false
+        update()
+    }
+
+    /// Bouton du skin appuyé : un léger halo par-dessus (calque au-dessus des images des boutons), et l'image du
+    /// bouton qui s'enfonce un peu, comme dans Manic EMU.
+    private func refreshSkinHighlights() {
+        let hasOwnMenu = layout.controls.contains { $0.element == .menu }
+        let path = UIBezierPath()
+        var sunk = Set<Int>()
+        /// Croix appuyée : sens de la bascule (x : gauche -1 / droite 1, y : haut -1 / bas 1).
+        var tilted: [Int: CGPoint] = [:]
+        for role in touches.values {
+            switch role {
+            case .skin(let zone, let set) where !set.isEmpty && zone < skinZones.count:
+                let zoneFrame = skinZones[zone].frame
+                switch skinZones[zone].kind {
+                case .press:
+                    path.append(UIBezierPath(ovalIn: zoneFrame))
+                    sunk.insert(zone)
+                case .directional(let up, let down, let left, let right):
+                    // Croix et boutons C : un halo sur chaque branche appuyée (deux en diagonale).
+                    let size = min(zoneFrame.width, zoneFrame.height) * 0.38
+                    let arms: [(TouchInput, CGFloat, CGFloat)] = [(up, 0, -1), (down, 0, 1), (left, -1, 0), (right, 1, 0)]
+                    var tilt = CGPoint.zero
+                    for (input, dx, dy) in arms where set.contains(input) {
+                        let center = CGPoint(x: zoneFrame.midX + dx * zoneFrame.width * 0.31,
+                                             y: zoneFrame.midY + dy * zoneFrame.height * 0.31)
+                        path.append(UIBezierPath(ovalIn: CGRect(x: center.x - size / 2, y: center.y - size / 2,
+                                                                width: size, height: size)))
+                        tilt.x += dx
+                        tilt.y += dy
+                    }
+                    if tilt != .zero { tilted[zone] = tilt }
+                case .stick, .decoration:
+                    break
+                }
+            case .skinCommand(let zone) where zone < skinZones.count:
+                path.append(UIBezierPath(ovalIn: skinZones[zone].frame))
+                sunk.insert(zone)
+            case .menu(let menuFrame) where !hasOwnMenu:
+                path.append(UIBezierPath(ovalIn: menuFrame))
+                if let zone = skinZones.firstIndex(where: { $0.hitFrame == menuFrame }) { sunk.insert(zone) }
+            default:
+                break
+            }
+        }
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(0.06)
+        highlightLayer.path = path.isEmpty ? nil : path.cgPath
+        for (zone, shown) in skinPictureLayers {
+            if let tilt = tilted[zone] {
+                // La croix pivote sur son centre : la branche appuyée s'enfonce (≈ 10°, en perspective).
+                var transform = CATransform3DIdentity
+                transform.m34 = -1 / max(shown.bounds.width * 3, 1)
+                shown.transform = CATransform3DRotate(transform, .pi / 18, -tilt.y, tilt.x, 0)
+            } else {
+                shown.transform = sunk.contains(zone) ? CATransform3DMakeScale(0.9, 0.9, 1) : CATransform3DIdentity
+            }
+        }
+        CATransaction.commit()
+    }
+
     // MARK: Dessin
 
     // Gris foncé translucide + contour clair : lisible sur fond noir comme sur un écran de jeu clair
@@ -340,6 +633,7 @@ final class TouchControlsView: UIView {
             case .menu: drawMenu(control.frame)
             }
         }
+        refreshSkinHighlights()
     }
 
     private func drawDPad(_ frame: CGRect) {
@@ -537,6 +831,9 @@ struct TouchControls: UIViewRepresentable {
     let session: EmulatorSession
     let onMenu: () -> Void
     var onTouchDown: () -> Void = {}
+    /// Zones d'un skin importé (vide : boutons de PlayTendo) et ses commandes de l'app.
+    var skinZones: [SkinZone] = []
+    var onSkinCommand: (SkinCommand, Bool) -> Void = { _, _ in }
 
     func makeUIView(context: Context) -> TouchControlsView {
         let view = TouchControlsView()
@@ -549,8 +846,10 @@ struct TouchControls: UIViewRepresentable {
     func updateUIView(_ view: TouchControlsView, context: Context) {
         view.scheme = scheme
         view.layout = layout
+        view.skinZones = skinZones
         view.onMenu = onMenu
         view.onTouchDown = onTouchDown
+        view.onSkinCommand = onSkinCommand
     }
 }
 #endif

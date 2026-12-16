@@ -79,6 +79,19 @@ struct ControlLayout: Equatable {
     static let topScreen3DS = CGRect(x: 0, y: 0, width: 1, height: 0.5)
     static let bottomScreen3DS = CGRect(x: 0.1, y: 0.5, width: 0.8, height: 0.5)
 
+    /// Écran trapu : ni grand écran (plus petit côté < 500 points) ni allongé comme un iPhone (grand côté < 1,7 × petit
+    /// côté) — petit écran de l'iPhone Duo plié, 466 × 678 points.
+    static func isSquat(_ bounds: CGRect) -> Bool {
+        let short = min(bounds.width, bounds.height), long = max(bounds.width, bounds.height)
+        return short > 0 && short < 500 && long < 1.7 * short
+    }
+
+    /// iPhone Duo plié et tenu en paysage : la DS et la 3DS n'y sont pas jouables, l'écran reste noir et la partie est en
+    /// pause (choix du 2026-11-19 et du 2026-12-16, comme une vraie DS refermée).
+    static func isFoldedLandscape(_ bounds: CGRect) -> Bool {
+        bounds.width > bounds.height && isSquat(bounds)
+    }
+
     static func == (lhs: ControlLayout, rhs: ControlLayout) -> Bool {
         lhs.gameRect == rhs.gameRect && lhs.screens == rhs.screens
             && lhs.controls.map(\.frame) == rhs.controls.map(\.frame)
@@ -100,6 +113,10 @@ struct ControlLayout: Equatable {
         // Grand écran (iPad, ou fenêtre assez grande sur iPad ; un iPhone fait au plus 440 points de large) : la place
         // ne manque pas autour de l'image.
         let roomy = min(bounds.width, bounds.height) >= 500
+        // Écran trapu (petit écran de l'iPhone Duo, 466 × 678 points) : bien moins allongé qu'un iPhone (rapport ≈ 2,2)
+        // sans être un grand écran. En portrait, les commandes y gardent assez de hauteur sous les écrans de la DS et de
+        // la 3DS ; en paysage, l'image laisse une bande assez large pour chaque bloc de commandes.
+        let squat = Self.isSquat(bounds)
         let menuSize: CGFloat = 38
         let dualScreen = scheme.usesTouchScreen
 
@@ -124,22 +141,51 @@ struct ControlLayout: Equatable {
 
         if portrait {
             if dualScreen {
+                // Manette branchée : écrans aussi grands que possible, mais toujours une bande pour les boutons
+                // (sur un écran presque carré — iPad, iPhone Duo ouvert —, la pile prenait toute la hauteur et les
+                // boutons sortaient de l'écran). Sur iPhone, la pile tient déjà au-dessus de cette bande.
+                // Grand écran (iPad, iPhone Duo ouvert) et écran trapu (Duo plié) : écrans aussi grands que possible
+                // en laissant dessous la bande des boutons, qui ne recouvrent jamais l'écran tactile (choix du
+                // 2026-11-19). Deux écrans 4:3 empilés sont plus hauts que larges : des bandes restent sur les côtés.
+                // iPhone avec manette : une bande de 170 points reste toujours libre.
+                let stackLimit = roomy ? usable.height - 260 : squat ? usable.height - 230
+                    : controllerConnected ? max(usable.height * 0.70, usable.height - 170)
+                    : usable.height * 0.70
                 layout.placeDualScreens(in: usable, portrait: true,
-                                        maxStackHeight: usable.height * (controllerConnected ? 1 : 0.70),
+                                        maxStackHeight: stackLimit,
                                         centered: false, dual: dual, scheme: scheme)
+            } else if roomy {
+                // Grand écran (iPhone Duo ouvert, iPad) : le jeu occupe le haut jusqu'au milieu de l'écran — la pliure
+                // du Duo —, les boutons le bas (demandé le 2026-11-19). L'image y est aussi grande que son format le
+                // permet, centrée dans cette moitié.
+                let zone = CGRect(x: usable.minX, y: usable.minY, width: usable.width,
+                                  height: max(0, bounds.midY - usable.minY))
+                var width = zone.width
+                var height = width / aspect
+                if height > zone.height {
+                    height = zone.height
+                    width = height * aspect
+                }
+                layout.gameRect = CGRect(x: zone.midX - width / 2, y: zone.midY - height / 2, width: width, height: height)
             } else {
-                var width = usable.width
+                // Écran trapu (Duo plié) : l'image prend toute la largeur de l'écran, marges des côtés comprises.
+                let lane = squat ? CGRect(x: bounds.minX, y: usable.minY, width: bounds.width, height: usable.height) : usable
+                var width = lane.width
                 var height = width / aspect
                 let maxHeight = usable.height * 0.55
                 if height > maxHeight {
                     height = maxHeight
                     width = height * aspect
                 }
-                layout.gameRect = CGRect(x: usable.midX - width / 2, y: usable.minY, width: width, height: height)
+                layout.gameRect = CGRect(x: lane.midX - width / 2, y: usable.minY, width: width, height: height)
             }
 
-            let area = CGRect(x: usable.minX, y: layout.gameRect.maxY, width: usable.width,
-                              height: usable.maxY - layout.gameRect.maxY)
+            // Grand écran : les boutons commencent à la pliure, sous la moitié du jeu.
+            let areaTop = roomy && !dualScreen ? max(layout.gameRect.maxY, bounds.midY) : layout.gameRect.maxY
+            // Trapu (Duo plié) : la marge de la caméra n'occupe qu'un coin, en haut à côté de l'image ; les boutons
+            // prennent toute la largeur de l'écran.
+            let lane = squat ? CGRect(x: bounds.minX, y: usable.minY, width: bounds.width, height: usable.height) : usable
+            let area = CGRect(x: lane.minX, y: areaTop, width: lane.width, height: usable.maxY - areaTop)
             let topRow = area.minY + 12
             let bottomRow = area.maxY - 6 - smallSize.height
             let middleTop = topRow + (scheme.hasShoulders ? shoulderSize.height + 6 : menuSize + 2)
@@ -147,13 +193,15 @@ struct ControlLayout: Equatable {
             var centerY = (middleTop + middleBottom) / 2
             if analog {
                 let gap: CGFloat = 10
-                cluster = max(90, min(172, (middleBottom - middleTop - gap) / (1 + secondaryRatio), area.width * 0.43))
+                // Écran trapu : blocs plus compacts, pour laisser la place à l'image.
+                cluster = max(90, min(squat ? 130 : 172, (middleBottom - middleTop - gap) / (1 + secondaryRatio),
+                                      area.width * 0.43))
                 let total = cluster * (1 + secondaryRatio) + gap
                 centerY = (middleTop + middleBottom) / 2 - total / 2 + cluster / 2
                 secondaryCenter = CGPoint(x: area.minX + 14 + cluster / 2,
                                           y: centerY + cluster / 2 + gap + cluster * secondaryRatio / 2)
             } else {
-                cluster = max(96, min(172, middleBottom - middleTop, area.width * 0.43))
+                cluster = max(96, min(squat ? 140 : 172, middleBottom - middleTop, area.width * 0.43))
             }
             dpadCenter = CGPoint(x: area.minX + 14 + cluster / 2, y: centerY)
             faceCenter = CGPoint(x: area.maxX - 14 - cluster / 2, y: centerY)
@@ -175,6 +223,7 @@ struct ControlLayout: Equatable {
             }
         } else {
             cluster = max(110, min(dualScreen || scheme.hasAnalogStick ? 150 : 168, usable.height * 0.42))
+            if squat { cluster = min(cluster, 140) }
             if dualScreen {
                 // Grands écrans sur toute la largeur, avec ou sans manette (choix de l'utilisateur,
                 // 2026-10-06) : les boutons tactiles passent par-dessus, en semi-transparent, et un
@@ -189,7 +238,10 @@ struct ControlLayout: Equatable {
                 // Consoles à stick : une bande d'au moins 128 points de chaque côté pour les commandes
                 // (en plein écran, seulement l'encoche à éviter). Grand écran : presque carré, l'image y est limitée
                 // par la largeur ; la bande est alors assez large pour que les commandes ne débordent pas dessus.
-                var side = fillScreen ? max(safe.left, safe.right)
+                // Écran trapu (Duo plié) : comme le plein écran, l'image aussi grande que possible et les boutons
+                // par-dessus, en semi-transparent (demandé le 2026-11-19 : « on perd trop de place »).
+                // Trapu : toute la largeur, même sous la marge de la caméra (seulement dans un coin de l'écran).
+                var side = squat ? 0 : fillScreen ? max(safe.left, safe.right)
                     : analog ? max(150, max(safe.left, safe.right) + 128) : 150
                 if roomy && !fillScreen {
                     side = max(side, max(safe.left, safe.right) + cluster + 16)
@@ -212,7 +264,7 @@ struct ControlLayout: Equatable {
             if analog {
                 // Les blocs tiennent dans la bande libre à côté de l'image, sans la recouvrir
                 // (mais jamais sous 120 points, pour rester faciles à viser).
-                if !fillScreen {
+                if !fillScreen && !squat {
                     cluster = max(120, min(cluster, min(leftPanel.width, rightPanel.width) - 8))
                 }
                 // Sous les gâchettes de gauche (L, et Z pour la N64), au-dessus de SELECT.
@@ -235,7 +287,7 @@ struct ControlLayout: Equatable {
                 let bottom = usable.maxY - 6 - smallSize.height - 6
                 // En plein écran (boutons par-dessus l'image), la bande à droite peut être presque nulle (image
                 // 16:9) : les boutons gardent alors leur taille habituelle.
-                let panelWidth = fillScreen ? max(rightPanel.width, 150) : rightPanel.width
+                let panelWidth = fillScreen || squat ? max(rightPanel.width, 150) : rightPanel.width
                 faceSize = min(panelWidth / 0.7, (bottom - top) / 1.1, 200)
                 faceCenter = CGPoint(x: min(rightPanel.midX, usable.maxX - faceSize * 0.33 - 6),
                                      y: (top + bottom) / 2 + faceSize * 0.05)
@@ -284,7 +336,10 @@ struct ControlLayout: Equatable {
         }
         layout.addFaceButtons(scheme: scheme, center: faceCenter, size: faceSize > 0 ? faceSize : cluster,
                               vertical: verticalFace)
-        layout.apply(custom, bounds: usable)
+        // Boutons sur mesure : sur écran trapu, ils peuvent aller jusqu'aux bords de l'écran (la caméra n'en prend qu'un
+        // coin).
+        layout.apply(custom, bounds: squat ? CGRect(x: bounds.minX, y: usable.minY, width: bounds.width,
+                                                     height: usable.height) : usable)
         if hideTouchControls {
             // Manette utilisée : seuls les boutons tactiles disparaissent. L'image du jeu garde
             // exactement la même place, pour ne pas sauter quand les boutons reviennent.

@@ -315,7 +315,6 @@ PTDOLPHIN_EXPORT void* PTDolphinSetup(const char* userDir, const char* gcSaveDir
     Common::SetJitType(Common::JitType::LuckTXM);
   }
 
-  s_scale = UIScreen.mainScreen.scale;
   s_view = [[PTDolphinView alloc] initWithFrame:CGRectZero device:MTLCreateSystemDefaultDevice()];
   s_view.paused = YES;  // Dolphin présente lui-même ses images dans la couche
   s_view.enableSetNeedsDisplay = NO;
@@ -389,7 +388,11 @@ static bool PTDolphinBootFiles(std::vector<std::string> files, bool jit)
   PTDolphinClearError();
   s_discs = files.size() > 1 ? files : std::vector<std::string>{};
   CAMetalLayer* layer = (CAMetalLayer*)s_view.layer;
-#if !TARGET_OS_IOS
+#if TARGET_OS_IOS
+  // Densité de l'écran qui affiche la vue (lue au démarrage : la vue est déjà à l'écran à ce moment-là).
+  if (s_view.window)
+    s_scale = s_view.traitCollection.displayScale;
+#else
   // Mac : l'écran de la fenêtre (Retina ou non) ; la vue est déjà dans la fenêtre à ce moment-là.
   if (s_view.window)
     s_scale = s_view.window.backingScaleFactor;

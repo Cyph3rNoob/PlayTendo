@@ -134,6 +134,10 @@ build_melondsds() {
 
 build_pcsx_rearmed() {
   cd "$SRC/pcsx_rearmed"
+  # Chemins jusqu'à 1024 caractères (pistes d'un .cue refusées au-delà de 255) : scripts/patch_pcsx.py.
+  # MAXPATHLEN est dans un en-tête que make ne surveille pas : tout est recompilé.
+  python3 "$ROOT/scripts/patch_pcsx.py" "$SRC/pcsx_rearmed"
+  run pcsx_rearmed-ios make -f Makefile.libretro clean platform=ios-arm64
   run pcsx_rearmed-ios make -f Makefile.libretro -j$JOBS platform=ios-arm64 IOSSDK="$SDK" \
     MINVERSION=-miphoneos-version-min=$MIN_IOS CC="$CC_IOS" CXX="$CXX_IOS"
   wrap pcsx_rearmed "$SRC/pcsx_rearmed/pcsx_rearmed_libretro_ios.dylib"

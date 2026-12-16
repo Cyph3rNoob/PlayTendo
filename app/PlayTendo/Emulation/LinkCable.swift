@@ -245,8 +245,10 @@ final class LinkCable: ObservableObject, @unchecked Sendable {
 
     /// Suit une connexion : une fois les deux prêtes, les octets passent de l'une à l'autre ; une coupure débranche.
     private func watch(_ connection: NWConnection, side: String) {
-        connection.stateUpdateHandler = { [weak self] state in
-            guard let self else { return }
+        // Connexion tenue faiblement : elle garde ce suivi, le suivi ne doit pas la garder (sinon elle se retient
+        // elle-même, et Swift le signale à la relance ci-dessous).
+        connection.stateUpdateHandler = { [weak self, weak connection] state in
+            guard let self, let connection else { return }
             switch state {
             case .ready:
                 ready(connection)

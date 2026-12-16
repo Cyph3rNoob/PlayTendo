@@ -1,8 +1,15 @@
 import PhotosUI
+#if os(iOS) && PLAYTENDO_APPSTORE
+import StoreKit
+#endif
 import SwiftUI
 import UniformTypeIdentifiers
 
 struct LibraryView: View {
+#if os(iOS) && PLAYTENDO_APPSTORE
+    /// Fenêtre officielle de note d'Apple (moment choisi par `ReviewPrompt`).
+    @Environment(\.requestReview) private var requestReview
+#endif
     @EnvironmentObject private var library: GameLibrary
     @EnvironmentObject private var metadata: GameMetadata
     @EnvironmentObject private var jit: JITManager
@@ -114,13 +121,23 @@ struct LibraryView: View {
         .fullScreenCover(item: $playing, onDismiss: {
             library.refresh()
 #if PLAYTENDO_APPSTORE
-            Ads.shared.gameEnded()
+            // Pub plein écran, sinon (moment choisi par ReviewPrompt) la fenêtre de note d'Apple, une fois la
+            // partie refermée.
+            if !Ads.shared.gameEnded(), ReviewPrompt.gameEnded() {
+                Task {
+                    try? await Task.sleep(for: .seconds(1))
+                    if playing == nil { requestReview() }
+                }
+            }
 #endif
         }) { game in
             EmulatorView(game: game)
         }
 #if PLAYTENDO_APPSTORE
-        .onChange(of: playing == nil) { _, idle in Ads.shared.inGame = !idle }
+        .onChange(of: playing == nil) { _, idle in
+            Ads.shared.inGame = !idle
+            if !idle { ReviewPrompt.gameStarted() }
+        }
 #endif
 #else
         // Mac : jeux glissés dans la fenêtre depuis le Finder.

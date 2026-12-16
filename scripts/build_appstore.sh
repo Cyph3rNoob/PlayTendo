@@ -80,6 +80,19 @@ if [ "${1:-}" = "sim" ]; then
   /usr/libexec/PlistBuddy -c "Set :GADApplicationIdentifier ca-app-pub-3940256099942544~1458002511" "$SIMAPP/Info.plist"
   add_appstore_resources "$SIMAPP" ios-arm64_x86_64-simulator
   codesign --force --sign - --timestamp=none "$SIMAPP" >> "$LOG" 2>&1
+  # PlayTendo encore ouvert dans le simulateur : l'installation attend sa fermeture, qui ne vient jamais quand le
+  # simulateur l'a mise en veille (état « T » : même kill -9 n'y fait rien ; vu le 2026-12-16). On l'arrête d'abord ;
+  # si elle tient encore après 5 s, le simulateur est redémarré (jeux et sauvegardes restent en place).
+  SIMPID=$(xcrun simctl spawn booted launchctl list 2>/dev/null | awk '/UIKitApplication:com\.playtendo\.app/ { print $1 }' | head -1 || true)
+  if [[ "$SIMPID" == <-> ]]; then
+    kill -9 "$SIMPID" 2>/dev/null || true
+    for _ in {1..10}; do kill -0 "$SIMPID" 2>/dev/null || break; sleep 0.5; done
+    if kill -0 "$SIMPID" 2>/dev/null; then
+      SIMUDID=$(xcrun simctl list devices booted | grep -oE '[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}' | head -1 || true)
+      echo ">>> PlayTendo ne se ferme pas dans le simulateur : redémarrage du simulateur…"
+      xcrun simctl shutdown "$SIMUDID" && xcrun simctl boot "$SIMUDID" || true
+    fi
+  fi
   if ! xcrun simctl install booted "$SIMAPP"; then
     echo "!!! Aucun simulateur ouvert : ouvre l'app Simulator, puis relance cette commande"
     exit 1

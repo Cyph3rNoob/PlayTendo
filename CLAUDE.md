@@ -85,7 +85,7 @@ La phase « Embed cores » du projet copie `cores/ios` (`cores/sim` pour le simu
 | DS | melonDS DS | 1.4.0 | `ios.toolchain.cmake PLATFORM=OS64`, `BUILD_AS_SHARED_LIBRARY=ON` ; `patch_melonds.py` (OpenGL ES) ; garder son dossier `_deps` |
 | 3DS | Azahar | 2126.1.2 (libretro) | voir « 3DS » |
 | GameCube, Wii | DolphiniOS | 5.0.0b6 (pas de stable iOS) | voir « GameCube / Wii » |
-| PS1 | PCSX-ReARMed | r26l | `Makefile.libretro platform=ios-arm64`, sans dynarec, GPU NEON |
+| PS1 | PCSX-ReARMed | r26l | `Makefile.libretro platform=ios-arm64`, sans dynarec, GPU NEON ; `patch_pcsx.py` (MAXPATHLEN 256 → 1024 : pistes d'un .cue refusées au-delà de 255 caractères, vu au simulateur), `make clean` avant |
 | PS2 | ARMSX2 iOS | 2.6.0 | voir « PS2 » |
 | PSP | PPSSPP | v1.20.4 | CMake `ios.cmake -DLIBRETRO=ON`, cible `ppsspp_libretro` ; `patch_ppsspp_jit.py`, `patch_ppsspp_mac.py` |
 | PS Vita | Vita3K | commit 681f695 (build 4135, pas de stable) | voir « PS Vita » |
@@ -165,6 +165,17 @@ Le « stable » du buildbot RetroArch est recompilé en continu : ce n'est pas u
   fillScreen:)`, `makeForWindow` sur Mac). `roomy` = plus petit côté ≥ 500 pt (iPad) : bande latérale ≥ bloc de
   commandes + 16, place du bouton menu en bas. DS/3DS en paysage : grands écrans sur toute la largeur, boutons
   par-dessus, avec ou sans manette ; manette utilisée → seuls les boutons disparaissent, l'image ne bouge pas.
+  `isSquat` = ni roomy ni allongé (grand côté < 1,7 × petit : petit écran de l'iPhone Duo, 466×678 pt). DS/3DS en
+  portrait sur grand écran ou écran trapu : écrans aussi grands que possible au-dessus d'une bande de boutons de 260 /
+  230 pt (jamais par-dessus l'écran tactile, choix du 2026-11-19) ; avec une manette sur iPhone, 170 pt restent libres. Paysage trapu : blocs
+  ≤ 140 pt, image aussi grande que possible et boutons par-dessus (comme le plein écran). Une console à un écran,
+  en portrait : grand écran = jeu dans la moitié du haut (jusqu'à la pliure du Duo), boutons dessous ; trapu = image sur
+  toute la largeur de l'écran (marges des côtés comprises), blocs ≤ 130/140 pt. `isFoldedLandscape` (trapu en paysage) : DS/3DS « refermées » — écran noir
+  et partie en pause (`EmulatorView.setLid`, `pausedByLid`), reprise au retour en portrait ou déplié (le dessin du
+  couvercle et le verrou d'orientation ont été abandonnés le 2026-12-16, comme le prototype de skin DS : les skins
+  passeront par l'import de skins existants, format Delta d'abord). Marges de sécurité lues par `EmulatorView` (deux GeometryReader : l'extérieur garde la zone sûre,
+  l'intérieur l'ignore), plus par la fenêtre globale. Vita (`PTVitaView.pixelScale`) et Dolphin (au démarrage) :
+  densité lue sur leur vue (`traitCollection.displayScale`), effective après recompilation de ces moteurs.
   Zone élargie de la croix : L/R/Start/Select prioritaires.
 - `Controls/TouchControlsView` (iOS) : multi-touch, glissement, deux sticks (`TouchRole.stick(index)`), boutons C
   (stick droit ±1), écran tactile et pointeur (`usesPointer`) ; un doigt posé sur un bouton ne saisit pas le stick
@@ -334,7 +345,9 @@ Le « stable » du buildbot RetroArch est recompilé en continu : ce n'est pas u
   Mac), 6 L3 n'inverse plus les écrans, 7 codes Gateway, 8 `SwitchCache` exige `curr_disk_cache` (un homebrew a le
   numéro 0 : après une reprise, aucun carnet de shaders n'était ouvert → plantage), 9 `UPLOAD_BUFFER_SIZE` 512 → 64 Mo,
   10 `async_shader_compilation`.
-- Simulateur impossible (MoltenVK iPhone retagué abandonne dans `vkCreateInstance`).
+- Simulateur impossible (MoltenVK iPhone retagué abandonne dans `vkCreateInstance` ; avec CoreSimulator 1215,
+  assertion Metal `minimumTextureBufferAlignmentForPixelFormat`) : `EmulatorSession.start` refuse la 3DS au
+  simulateur avec un message (`targetEnvironment(simulator)`).
 
 ## PS2 (ARMSX2 iOS 2.6.0)
 - Pas libretro : le cœur PCSX2 d'ARMSX2 est emballé en `PS2Core.framework` sans interface ni `main()`.
@@ -419,8 +432,16 @@ Le « stable » du buildbot RetroArch est recompilé en continu : ce n'est pas u
   créer dans App Store Connect) : `isAdFree` relu dans `Transaction.currentEntitlements` à chaque lancement (copie
   `pubsRetirees` pour le premier affichage), `Transaction.updates` écouté dès l'ouverture (`PlayTendoApp.init`),
   « Restaurer mes achats » = `AppStore.sync()`. Section « PlayTendo sans pubs » en tête des Réglages (iOS).
-  Simulateur Debug : boutique d'essai (`isSimulated`, clé `pubsRetireesEssai`, « Remettre les pubs (essai) »).
+  Simulateur Debug : boutique d'essai (`isSimulated` = produit inconnu ou interrupteur « Boutique d'essai
+  (simulateur) » `forcesTestStore`, clé `boutiqueEssaiForcee` ; clé `pubsRetireesEssai`, « Remettre les pubs (essai) ») ;
+  sinon l'achat passe par le vrai bac à sable d'Apple (compte de test Sandbox, adresse à valider par code).
   `zsh scripts/build_appstore.sh sim` compile cette version en Debug et l'installe sur le simulateur ouvert.
+- Demande de note (`Support/ReviewPrompt.swift`) : fenêtre officielle d'Apple (`@Environment(\.requestReview)` de la
+  bibliothèque) au `onDismiss` d'une partie, seulement si aucune pub plein écran ne s'ouvre (`Ads.gameEnded()` rend
+  vrai quand elle s'ouvre) ; ≥ 5 parties d'au moins 1 min, 3 jours depuis la première (`noteParties`,
+  `notePremierePartie`), partie quittée ≥ 10 min, une fois par version (`noteVersionDemandee`). Apple limite à 3 par
+  an et ne l'affiche jamais dans TestFlight ; question maison avant la fenêtre interdite par Apple. Simulateur Debug :
+  interrupteur « Demande de note d'essai (simulateur) » (`noteEssai`) = après 15 s de jeu, à chaque partie.
 - Pubs AdMob (`Support/Ads.swift`) : kits statiques Google Mobile Ads 13.12.0 et User Messaging Platform 3.1.0
   (`scripts/fetch_googleads.sh` → `libs/googleads/`, SHA-256 vérifiés), liés seulement par `build_appstore.sh`
   (`FRAMEWORK_SEARCH_PATHS` de la partie de l'xcframework, `-ObjC`) ; clés `app/AppStore-Info.plist` fusionnées dans
@@ -468,6 +489,50 @@ Le « stable » du buildbot RetroArch est recompilé en continu : ce n'est pas u
 - Démarrage : `UI/BootView.swift` (≈ 2 s, toucher pour passer, Réduire les animations) ; son
   `Resources/BootSound.m4a` (`scripts/make_boot_sounds.py`, synthèse maison ; `sonDemarrage`) ; logo
   `art/logo-source.jpg` → `swift scripts/make_icon.swift` / `make_mac_icon.swift`.
+- Skins (iOS, étape 1 du 2026-12-16 : import et liste ; affichage en jeu à venir) : format Delta « .deltaskin », repris
+  par Manic EMU « .manicskin » (zip : `info.json` + PDF/PNG). `Library/Skin.swift` (`SkinInfo.parse`, lecture tolérante :
+  `translucent` rangé dans `extendedEdges`, `gameScreenFrame` ancien, entrées combinées ; consoles par
+  `com.rileytestut.delta.game.*` et `public.aoshuang.game.*`, GB/GBC = `.gbc` ; `SkinImage.render` PDF/PNG plafonné).
+  `Library/SkinLibrary.swift` : import hors fil principal (PTArchiveReader, json/pdf/png/jpg seulement, __MACOSX et
+  fichiers cachés sautés, 300 fichiers / 64 Mo par fichier / 300 Mo au total, info.json à la racine ou dans l'unique
+  dossier, images citées vérifiées), rangé dans `Application Support/Skins/<identifiant>/` (même identifiant = mise à
+  jour), aperçu `.apercu-playtendo.png` ; skins livrés avec l'app : dossier `Skins` des ressources (non supprimables) ;
+  skin actif `skinActif.<console>`. Étape 2 (affichage) : `Controls/SkinLayout.swift` — disposition de l'orientation
+  la plus proche de la forme de l'écran (`representation` : iPad seulement sur grand écran ≥ 500 pt —
+  iPad, Duo ouvert —, iPhone sinon ; forme à plus de 0,35 en log de l'écran refusée, ex. Duo plié 466×678 ; rien
+  ne convient → boutons de PlayTendo), skin à ses
+  proportions, en bas en portrait s'il est moins haut que l'écran ; écrans du jeu aux `outputFrame`, `inputFrame`
+  ramené au repère de la console (agrandi si le skin cite plus : N64 640×480) ; sans `screens`, le jeu dans la place
+  libre ; image du skin (`SkinImageView`, cache `SkinImageCache`) PAR-DESSUS le jeu, transparence réglable si
+  `translucent` ; orientation non prévue → boutons de PlayTendo. Étape 3 (boutons) : `SkinZone` (cadre + cadre élargi par
+  `extendedEdges` de la zone, sinon de la disposition) ; noms Delta/Manic → boutons (`SkinLayout.action` : lettres par
+  position comme le RetroPad, N64 A = B et B = Y, Z/ZL/L2 = L2, l1/r1 = L/R, home = R3, cUp… = boutons C,
+  analogStick/leftThumbstick = stick 0, rightThumbstick = stick 1, combinaisons) ; commandes de l'app (`SkinCommand` :
+  menu, quickSave, quickLoad, fastForward tenu, toggleFastForward, reverseScreens) ; `toggleAnalog` et zones
+  `touchScreen` ignorées (le toucher passe par les écrans). `TouchControlsView` : bouton dessiné sous le doigt, puis
+  écran tactile, puis zone élargie la plus proche ; croix à 8 directions ; stick à fond à 75 % du rayon, tête =
+  image du skin ; halo blanc sur un bouton appuyé ; doigts relâchés quand la disposition change. Skin sans bouton
+  menu : celui de PlayTendo en haut à droite. Écrans inversés DS/3DS appliqués aux `source` des écrans du skin.
+  Skins Manic EMU : l'image de fond n'a que des emplacements vides, chaque bouton a son image (`asset` › `normal`,
+  posée sur son cadre, calque zPosition 2, réduite à 90 % quand on l'appuie ; croix : bascule de 10° en
+  perspective vers la direction appuyée) ; socle de stick `background`
+  (nom, taille, offsetX/Y, ignoré si le fichier manque) ; zone sans entrée utile gardée pour son image
+  (`SkinZone.Kind.decoration`, jamais touchée) ; halo dans un `CAShapeLayer` au-dessus de tout (zPosition 4). Noms de
+  fichiers avec « .. » ou « / » au début refusés. Images des boutons à la transparence du skin, pas à celle des
+  boutons de PlayTendo. Étape 4 : manette utilisée (`gamepad.isActive`) → skin effacé comme les boutons de
+  PlayTendo ; menu pause › COMMANDES : « Skin : <nom> » (`PauseMenu.SkinChoice`, `Menu` + `Picker`, « Boutons
+  PlayTendo » = aucun skin) si la console a des skins, « Modifier les boutons » masqué quand un skin est dessiné.
+  `UI/SkinsView.swift` = Réglages › Skins (ajout seulement ici, pas par le « + » des
+  jeux) ; « Ouvrir avec PlayTendo » (types `com.playtendo.deltaskin`/`manicskin` de l'Info.plist) → `importOpened`, alerte
+  dans `PlayTendoApp`. Skins intégrés : archives et captures de licence
+  (« Other creators may modify and share… credit ») dans `skins-integres/` (ignoré par git), avec `auteurs.json`
+  (`{"<archive>": {"nom", "auteur"}}`) : NES CRT Portable et GB/C OG Pretendo (R3BEL) ; SNES Pocket, Ultra64 C-Stick,
+  Atomic Advance, Atomic NDS 2 Jungle Green, New Atomic 3DS XL, DualShocked Gray, PSP Hi-Gloss Piano Black
+  (starvingartist). La phase « Embed cores » (iOS) lance `scripts/prepare_skins.py <Resources>/Skins` : archives
+  ouvertes (mêmes filtres que l'import), aperçu par `sips`, `.credit-playtendo.json` ; sans `skins-integres/`, app
+  sans skin intégré. `Entry.name`/`author` (nom de `auteurs.json`), « par <auteur> » dans Réglages › Skins,
+  `bundledCredits` dans À propos › Crédits. Un skin importé du même identifiant passe avant l'intégré.
+  Jamais de skin ni de capture dans le dépôt.
 - Présentation `UI/WelcomeView.swift` (`WelcomeView.version`, clé `presentationVue`), À propos, Lisez-moi
   (`Paths`, réécrit s'il change, liste les consoles présentes), fiche de jeu `UI/GameDetailView.swift`.
 
@@ -497,7 +562,9 @@ Le « stable » du buildbot RetroArch est recompilé en continu : ce n'est pas u
   réinstallation, à réécrire à chaque lancement.
 - Simulateur : Metal refuse le framebuffer fetch (PCSX2 abandonne, Dolphin dessine des surfaces sans texture), le
   MSAA de Dolphin et `.b5g6r5Unorm` ; son GL refuse le partage CVPixelBuffer (-6683). Une app lancée par l'outil
-  simulateur ne doit pas être arrêtée par `simctl terminate` (elle se fige).
+  simulateur ne doit pas être arrêtée par `simctl terminate` (elle se fige). Même piège pour
+  `simctl install` avec PlayTendo ouvert (app en veille, état « T », kill -9 sans effet) : `build_appstore.sh sim`
+  l'arrête avant d'installer, sinon redémarre le simulateur.
 - Xcode ne retire pas d'une app compilée les fichiers d'une cible supprimée : `build_app.sh` efface l'app avant.
 - La chaîne d'outils iOS de Dolphin écrase `CMAKE_SHARED_LINKER_FLAGS` → drapeaux en `_RELEASE`.
 - Un `extern` écrit dans une fonction d'un espace de noms déclare un symbole de cet espace (lien impossible) :

@@ -155,9 +155,20 @@ final class AdFree: ObservableObject {
 
 #if DEBUG && targetEnvironment(simulator)
     private static let simulatedKey = "pubsRetireesEssai"
+    private static let forcedTestStoreKey = "boutiqueEssaiForcee"
 
-    /// Boutique d'essai : simulateur sans le produit de l'App Store.
-    var isSimulated: Bool { product == nil }
+    /// Interrupteur des réglages (simulateur) : boutique d'essai même quand le vrai produit est connu, pour essayer
+    /// l'achat sans compte de test Apple. Coupé : le faux achat est oublié, l'état vient de nouveau de StoreKit.
+    @Published var forcesTestStore = UserDefaults.standard.bool(forKey: AdFree.forcedTestStoreKey) {
+        didSet {
+            UserDefaults.standard.set(forcesTestStore, forKey: Self.forcedTestStoreKey)
+            if !forcesTestStore { UserDefaults.standard.set(false, forKey: Self.simulatedKey) }
+            Task { await refresh() }
+        }
+    }
+
+    /// Boutique d'essai : simulateur sans le produit de l'App Store, ou interrupteur allumé.
+    var isSimulated: Bool { product == nil || forcesTestStore }
 
     /// Essai : annule le faux achat, pour recommencer.
     func resetSimulatedPurchase() {

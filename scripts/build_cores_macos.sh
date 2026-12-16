@@ -118,6 +118,7 @@ for core in $CORES; do
       package melondsds "$(find "$WORK/melondsds" -name 'melondsds_libretro*.dylib' | head -1)" ;;
     pcsx_rearmed)
       cd "$SRC/pcsx_rearmed"
+      python3 "$ROOT/scripts/patch_pcsx.py" "$SRC/pcsx_rearmed" > /dev/null
       run pcsx_rearmed-macos make -f Makefile.libretro clean platform=osx
       run pcsx_rearmed-macos make -f Makefile.libretro -j$JOBS platform=osx ARCHFLAGS="-arch arm64"
       package pcsx_rearmed pcsx_rearmed_libretro.dylib

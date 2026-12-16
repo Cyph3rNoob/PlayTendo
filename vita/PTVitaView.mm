@@ -49,7 +49,7 @@ static std::atomic<int> s_height{ 0 };
 }
 
 - (CGFloat)pixelScale {
-    return self.window ? self.window.screen.nativeScale : UIScreen.mainScreen.nativeScale;
+    return self.traitCollection.displayScale;
 }
 
 - (void)didMoveToWindow {

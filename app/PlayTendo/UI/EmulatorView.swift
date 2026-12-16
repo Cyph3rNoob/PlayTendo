@@ -6,9 +6,16 @@ struct EmulatorView: View {
     private let onClose: (() -> Void)?
     @StateObject private var session: EmulatorSession
     @StateObject private var gamepad = GamepadManager()
+#if os(iOS)
+    /// Skins : un skin choisi dans le menu pause s'affiche tout de suite.
+    @ObservedObject private var skinLibrary = SkinLibrary.shared
+#endif
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.layoutDirection) private var layoutDirection
     @State private var showingMenu = false
+    /// Partie mise en pause parce que l'iPhone Duo est plié en paysage (DS, 3DS).
+    @State private var pausedByLid = false
     @State private var confirmingReset = false
     @State private var quitting = false
     /// Chargement de plus de 3 s : le bouton « Quitter le jeu » apparaît sous la roue.
@@ -92,10 +99,15 @@ struct EmulatorView: View {
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            stage(size: geometry.size)
+        // Le jeu occupe tout l'écran ; les marges de sécurité (encoche, barre d'accueil) sont lues ici, sur la place
+        // donnée à la partie, et suivent chaque changement de taille (iPhone Duo ouvert ou fermé, fenêtre sur iPad).
+        GeometryReader { outer in
+            GeometryReader { geometry in
+                stage(size: geometry.size, safe: outer.safeAreaInsets)
+            }
+            .ignoresSafeArea()
         }
-        .ignoresSafeArea()
+        .ignoresSafeArea(.keyboard)
 #if os(iOS)
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
@@ -164,17 +176,42 @@ struct EmulatorView: View {
 
     /// L'écran de jeu pour une taille donnée : images du jeu, boutons, menu pause et messages.
     @ViewBuilder
-    private func stage(size: CGSize) -> some View {
+    private func stage(size: CGSize, safe: EdgeInsets) -> some View {
         let bounds = CGRect(origin: .zero, size: size)
         let landscape = size.width > size.height
-        let layout = makeLayout(bounds: bounds)
+#if os(iOS)
+        // Skin importé choisi pour cette console (Réglages › Skins), s'il prévoit cette orientation.
+        let skin = skinPlacement(bounds: bounds, safe: safe)
+        let layout = skin?.layout ?? makeLayout(bounds: bounds, safe: safe)
+#else
+        let layout = makeLayout(bounds: bounds, safe: safe)
+#endif
+#if os(iOS)
+        // iPhone Duo plié en paysage : DS et 3DS « refermées » (couvercle, partie en pause).
+        let lidClosed = controls.usesTouchScreen && ControlLayout.isFoldedLandscape(bounds)
+#else
+        let lidClosed = false
+#endif
         ZStack {
             Color.black
+                .onChange(of: lidClosed, initial: true) { _, closed in setLid(closed: closed) }
+                .onChange(of: session.state == .running) { _, running in
+                    if running && lidClosed { setLid(closed: true) }
+                }
             screens(layout)
 #if os(iOS)
+            // L'image du skin passe devant le jeu (fenêtres transparentes à la place des écrans).
+            if let skin {
+                SkinImageView(url: skin.image, size: skin.frame.size)
+                    .position(x: skin.frame.midX, y: skin.frame.midY)
+                    .opacity(skin.translucent ? (landscape ? customLandscape : customPortrait).opacity : 1)
+                    .allowsHitTesting(false)
+            }
             TouchControls(layout: layout, scheme: controls, session: session, onMenu: openMenu,
-                          onTouchDown: { gamepad.deactivate() })
-                .opacity((landscape ? customLandscape : customPortrait).opacity)
+                          onTouchDown: { gamepad.deactivate() }, skinZones: skin?.zones ?? [],
+                          onSkinCommand: skinCommand)
+                // Skin : ses images de boutons suivent la transparence de son image (réglable seulement s'il le permet).
+                .opacity(skin == nil || skin?.translucent == true ? (landscape ? customLandscape : customPortrait).opacity : 1)
                 .allowsHitTesting(!editingControls)
             if editingControls {
                 ControlsEditor(layout: layout, bounds: bounds, custom: landscape ? $customLandscape : $customPortrait,
@@ -185,8 +222,12 @@ struct EmulatorView: View {
                      onMenu: { showingMenu ? closeMenu() : openMenu() },
                      onKeyboard: { session.stopRewind() })
 #endif
-            if showPerformance && session.state != .loading && !editingControls {
-                let origin = performanceOrigin(layout)
+            if lidClosed {
+                // Écran noir : la console est « refermée » (partie en pause).
+                Color.black
+            }
+            if showPerformance && session.state != .loading && !editingControls && !lidClosed {
+                let origin = performanceOrigin(layout, safe: safe)
                 PerformanceOverlay(session: session, paused: session.state == .paused)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .padding(.leading, origin.x)
@@ -237,8 +278,13 @@ struct EmulatorView: View {
                 rewindOverlay(bounds: bounds, layout: layout)
             }
             if showingMenu {
-                pauseMenu(landscape: landscape)
+#if os(iOS)
+                pauseMenu(landscape: landscape, skinShown: skin != nil)
                     .transition(.opacity)
+#else
+                pauseMenu(landscape: landscape, skinShown: false)
+                    .transition(.opacity)
+#endif
             }
             if let toast = session.toast {
                 ToastView(text: toast)
@@ -293,24 +339,55 @@ struct EmulatorView: View {
     }
 
     /// Affichage des performances : en haut à gauche de l'image, hors de l'encoche.
-    private func performanceOrigin(_ layout: ControlLayout) -> CGPoint {
+    private func performanceOrigin(_ layout: ControlLayout, safe: EdgeInsets) -> CGPoint {
 #if os(iOS)
-        let safe = Self.safeAreaInsets()
-        return CGPoint(x: max(layout.gameRect.minX, safe.left) + 6, y: max(layout.gameRect.minY, safe.top) + 6)
+        let insets = uiInsets(safe)
+        return CGPoint(x: max(layout.gameRect.minX, insets.left) + 6, y: max(layout.gameRect.minY, insets.top) + 6)
 #else
         return CGPoint(x: layout.gameRect.minX + 6, y: layout.gameRect.minY + 6)
 #endif
     }
 
+#if os(iOS)
+    /// Skin choisi pour cette console et sa place à l'écran ; nil = boutons de PlayTendo (aucun skin, ou le skin ne
+    /// prévoit pas cette orientation).
+    private func skinPlacement(bounds: CGRect, safe: EdgeInsets) -> SkinPlacement? {
+        // Manette utilisée : le skin s'efface comme les boutons de PlayTendo ; il revient au premier toucher.
+        guard !gamepad.isActive, let entry = skinLibrary.activeSkin(for: game.system) else { return nil }
+        return SkinLayout.make(entry, bounds: bounds, safe: uiInsets(safe), aspect: session.aspectRatio,
+                               swapped: controls.usesTouchScreen && screensSwapped)
+    }
+
+    /// Bouton d'un skin qui commande l'app : sauvegarde et chargement rapides, avance rapide (tenue ou bascule),
+    /// écrans échangés (DS, 3DS). Le bouton menu du skin passe par `openMenu`.
+    private func skinCommand(_ command: SkinCommand, pressed: Bool) {
+        guard session.state == .running else { return }
+        switch command {
+        case .quickSave:
+            if pressed { session.saveState() }
+        case .quickLoad:
+            if pressed { session.loadState() }
+        case .toggleFastForward:
+            if pressed { session.toggleFastForward() }
+        case .fastForward:
+            if pressed != session.isFastForwarding { session.toggleFastForward() }
+        case .reverseScreens:
+            if pressed && controls.usesTouchScreen { toggleScreens() }
+        case .menu:
+            break
+        }
+    }
+#endif
+
     /// Place des écrans et des boutons selon l'orientation, la manette et les réglages.
-    private func makeLayout(bounds: CGRect) -> ControlLayout {
+    private func makeLayout(bounds: CGRect, safe: EdgeInsets) -> ControlLayout {
 #if os(macOS)
         // Mac : aucun bouton à l'écran, l'image prend toute la fenêtre.
         return ControlLayout.makeForWindow(scheme: controls, aspect: session.aspectRatio, bounds: bounds,
                                            dual: DualScreenOptions(swapped: screensSwapped, touchSize: touchSize))
 #else
         return ControlLayout.make(scheme: controls, aspect: session.aspectRatio,
-                                  bounds: bounds, safe: Self.safeAreaInsets(),
+                                  bounds: bounds, safe: uiInsets(safe),
                                   controllerConnected: gamepad.isConnected,
                                   hideTouchControls: gamepad.isActive && !editingControls,
                                   dual: DualScreenOptions(swapped: screensSwapped, touchSize: touchSize),
@@ -343,7 +420,8 @@ struct EmulatorView: View {
         }
     }
 
-    private func pauseMenu(landscape: Bool) -> some View {
+    /// `skinShown` : un skin est dessiné (ses boutons ne se déplacent pas : « Modifier les boutons » masqué).
+    private func pauseMenu(landscape: Bool, skinShown: Bool) -> some View {
         let swap: (() -> Void)? = controls.usesTouchScreen ? { swapScreens() } : nil
         let touch = Binding(get: { touchSize }, set: { setTouchSize($0) })
         let fill = Binding(get: { fillScreen }, set: { setFillScreen($0) })
@@ -360,9 +438,25 @@ struct EmulatorView: View {
                             ? fill : nil,
                          filter: FilterSettings.systems.contains(game.system) ? $screenFilter : nil,
                          wiiController: game.system == .wii ? wii : nil,
-                         onEditControls: Self.hasTouchControls ? { editControls() } : nil,
+                         onEditControls: Self.hasTouchControls && !skinShown ? { editControls() } : nil,
+                         skinChoice: skinChoice(),
                          nintendoPad: gamepad.isNintendoPad,
                          onGamepadMapping: { gamepad.mapping = $0 })
+    }
+
+    /// Menu pause › COMMANDES : skin de la console (nil si elle n'en a aucun, et sur Mac).
+    private func skinChoice() -> PauseMenu.SkinChoice? {
+#if os(iOS)
+        let entries = skinLibrary.skins(for: game.system)
+        guard !entries.isEmpty else { return nil }
+        let system = game.system
+        return PauseMenu.SkinChoice(skins: entries.map { ($0.id, $0.name) },
+                                    active: skinLibrary.activeSkin(for: system)?.id) { id in
+            SkinLibrary.shared.setActive(entries.first { $0.id == id }, for: system)
+        }
+#else
+        return nil
+#endif
     }
 
     /// Menu pause › Modifier les boutons : le menu laisse la place au mode édition, le jeu reste en pause.
@@ -385,9 +479,13 @@ struct EmulatorView: View {
 
     /// DS : échange l'écran principal et l'écran tactile (choix retenu pour ce jeu).
     private func swapScreens() {
+        toggleScreens()
+        closeMenu()
+    }
+
+    private func toggleScreens() {
         screensSwapped.toggle()
         UserDefaults.standard.set(screensSwapped, forKey: Self.swapKey(for: game))
-        closeMenu()
     }
 
     /// DS et 3DS en paysage : écran tactile petit, moyen ou grand (choix retenu pour tous les jeux).
@@ -436,6 +534,25 @@ struct EmulatorView: View {
         session.resume()
     }
 
+    /// iPhone Duo plié en paysage (DS, 3DS) : pause comme une console refermée, reprise quand on la rouvre (portrait ou
+    /// iPhone déplié). Une pause demandée par le menu reste au menu.
+    private func setLid(closed: Bool) {
+        if closed {
+            guard session.state == .running, !showingMenu else { return }
+            session.stopRewind()
+            session.clearInput()
+            gamepad.stopRumble()
+            session.pause()
+            pausedByLid = true
+            ScreenAwake.release(.playing)
+        } else if pausedByLid {
+            pausedByLid = false
+            guard !showingMenu else { return }
+            ScreenAwake.hold(.playing)
+            session.resume()
+        }
+    }
+
     private func quit() {
         guard !quitting else { return }
         quitting = true
@@ -456,13 +573,11 @@ struct EmulatorView: View {
     }
 
 #if os(iOS)
-    /// Marges de sécurité de l'écran (encoche, barre d'accueil) dans l'orientation actuelle.
-    private static func safeAreaInsets() -> UIEdgeInsets {
-        let window = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows)
-            .first { $0.isKeyWindow }
-        return window?.safeAreaInsets ?? .zero
+    /// Marges de sécurité lues par la vue (gauche et droite selon le sens de lecture), au format des boutons.
+    private func uiInsets(_ safe: EdgeInsets) -> UIEdgeInsets {
+        let rightToLeft = layoutDirection == .rightToLeft
+        return UIEdgeInsets(top: safe.top, left: rightToLeft ? safe.trailing : safe.leading,
+                            bottom: safe.bottom, right: rightToLeft ? safe.leading : safe.trailing)
     }
 #endif
 }
@@ -487,8 +602,15 @@ private struct PauseMenu: View {
     let filter: Binding<Int>?
     /// Wii : manette utilisée (nil = réglage masqué).
     let wiiController: Binding<DolphinSettings.WiiController>?
-    /// iPhone, iPad : mode édition des boutons à l'écran (nil sur Mac).
+    /// iPhone, iPad : mode édition des boutons à l'écran (nil sur Mac, et quand un skin est dessiné).
     let onEditControls: (() -> Void)?
+    /// Skins de la console : liste, skin choisi (nil = boutons de PlayTendo), changement.
+    struct SkinChoice {
+        let skins: [(id: String, name: String)]
+        let active: String?
+        let choose: (String?) -> Void
+    }
+    let skinChoice: SkinChoice?
     /// Manette Nintendo branchée (Touches de la manette : ses A, B, X, Y peuvent faire leur lettre d'origine).
     let nintendoPad: Bool
     /// Touches de la manette changées : appliquées tout de suite.
@@ -547,7 +669,7 @@ private struct PauseMenu: View {
 #if os(macOS)
         true
 #else
-        wiiController != nil || onEditControls != nil
+        wiiController != nil || onEditControls != nil || skinChoice != nil
 #endif
     }
 
@@ -706,6 +828,7 @@ private struct PauseMenu: View {
             screensSection
         case .controls:
             if let wiiController { wiiPicker(wiiController) }
+            if let skinChoice { skinButton(skinChoice) }
             if let onEditControls { editControlsButton(onEditControls) }
             gamepadButton
 #if os(macOS)
@@ -774,6 +897,7 @@ private struct PauseMenu: View {
             if hasControlsBlock {
                 MenuBlock(title: tr("COMMANDES")) {
                     if let wiiController { wiiPicker(wiiController) }
+                    if let skinChoice { skinButton(skinChoice) }
                     if let onEditControls { editControlsButton(onEditControls) }
                     gamepadButton
 #if os(macOS)
@@ -859,6 +983,31 @@ private struct PauseMenu: View {
 
     private var gamepadButton: some View {
         MenuButton(title: tr("Touches de la manette"), icon: "gamecontroller") { showingGamepad = true }
+    }
+
+    /// Skin de la partie : un toucher ouvre la liste (skins de la console, ou boutons de PlayTendo), sans quitter le jeu.
+    private func skinButton(_ choice: SkinChoice) -> some View {
+        let name = choice.skins.first { $0.id == choice.active }?.name ?? tr("Boutons PlayTendo")
+        return Menu {
+            Picker(tr("Skin"), selection: Binding(get: { choice.active ?? "" },
+                                                 set: { choice.choose($0.isEmpty ? nil : $0) })) {
+                Text(tr("Boutons PlayTendo")).tag("")
+                ForEach(choice.skins, id: \.id) { skin in
+                    Text(skin.name).tag(skin.id)
+                }
+            }
+        } label: {
+            Label(tr("Skin : \(name)"), systemImage: "paintpalette")
+                .font(.system(size: 16, weight: .semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .foregroundStyle(Neon.text)
+                .background(Chamfer(cut: 10).fill(Neon.text.opacity(0.07)))
+                .overlay(Chamfer(cut: 10).stroke(Neon.text.opacity(0.25), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
     }
 
     private func editControlsButton(_ action: @escaping () -> Void) -> some View {

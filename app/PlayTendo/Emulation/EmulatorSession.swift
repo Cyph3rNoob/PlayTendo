@@ -142,6 +142,14 @@ final class EmulatorSession: ObservableObject, @unchecked Sendable {
         }
         Self.active = self
 #endif
+#if targetEnvironment(simulator)
+        // Simulateur : le moteur 3DS (Vulkan par MoltenVK) plante au démarrage (Metal du simulateur) ; un message
+        // à la place du plantage. Sur iPhone, iPad et Mac, rien ne change.
+        guard game.system != .n3ds else {
+            fail(tr("La 3DS ne fonctionne pas dans le simulateur. Essaie ce jeu sur un vrai iPhone ou iPad."))
+            return
+        }
+#endif
         var external: ExternalEngine?
         do {
             switch game.system {

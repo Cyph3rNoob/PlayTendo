@@ -12,6 +12,10 @@ struct PlayTendoApp: App {
     @Environment(\.scenePhase) private var scenePhase
 #if os(macOS)
     @NSApplicationDelegateAdaptor(MacAppDelegate.self) private var appDelegate
+#else
+    /// Skins : compte rendu d'un « Ouvrir avec PlayTendo ».
+    @ObservedObject private var skinLibrary = SkinLibrary.shared
+    private var skinReport: SkinLibrary.ImportReport? { skinLibrary.openedReport }
 #endif
 
     init() {
@@ -96,7 +100,17 @@ struct PlayTendoApp: App {
         .preferredColorScheme(theme.colorScheme)
         .tint(Neon.tint)
 #if os(iOS)
-        .onOpenURL { url in library.importFiles([url]) }
+        // Skin ouvert depuis Safari ou Fichiers (« Ouvrir avec PlayTendo ») : rangé dans Réglages › Skins ; sinon un jeu.
+        .onOpenURL { url in
+            if SkinLibrary.isSkinFile(url) { SkinLibrary.shared.importOpened(url) } else { library.importFiles([url]) }
+        }
+        .alert(skinReport?.succeeded == true ? tr("Skin ajouté") : tr("Import impossible"),
+               isPresented: Binding(get: { skinReport != nil }, set: { if !$0 { skinLibrary.openedReport = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text((skinReport?.lines.joined(separator: "\n") ?? "")
+                 + (skinReport?.succeeded == true ? "\n\n" + tr("Choisis-le dans Réglages › Skins.") : ""))
+        }
 #else
         .onOpenURL { url in FinderOpen.receive([url]) }
 #endif
