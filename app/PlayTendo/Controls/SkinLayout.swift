@@ -49,6 +49,13 @@ struct SkinZone: Equatable {
     /// Manic EMU : image du bouton (sur `frame`, elle s'enfonce quand on l'appuie) et socle du stick.
     var picture: Picture? = nil
     var background: Picture? = nil
+    /// Croix dessinée en stick (Manic EMU : zone haut/bas/gauche/droite avec une tête de stick) : image de la tête,
+    /// qui suit le doigt ; le jeu reçoit les directions de la croix.
+    struct Thumb: Equatable {
+        let url: URL
+        let size: CGSize
+    }
+    var thumb: Thumb? = nil
 }
 
 enum SkinLayout {
@@ -88,7 +95,18 @@ enum SkinLayout {
             // plus grande (Ultra64 : 640 × 480 pour la N64).
             let reference = referenceSize(entry.info.system, screens: representation.screens)
             let touch = entry.info.system == .nds || entry.info.system == .n3ds
+            // DS et 3DS : écran du haut ou du bas selon la place de `inputFrame`, découpé comme les boutons de PlayTendo.
+            // Les skins Manic EMU de 3DS donnent des `inputFrame` d'un autre repère que l'image d'Azahar (400 × 480,
+            // écran du bas centré) — New Atomic 3DS : 300 × 400 en portrait, valeurs de DS en paysage — : lus tels
+            // quels, l'écran du haut débordait sur celui du bas.
+            let topY = representation.screens.compactMap { $0.inputFrame?.minY }.min() ?? 0
             layout.screens = representation.screens.map { screen in
+                if touch && representation.screens.count == 2, let input = screen.inputFrame {
+                    let top = input.minY <= topY
+                    let source = top ? ControlLayout.topScreen
+                        : (entry.info.system == .n3ds ? ControlLayout.bottomScreen3DS : ControlLayout.bottomScreen)
+                    return ScreenPlacement(frame: place(screen.outputFrame), source: source, isTouch: !top)
+                }
                 let input = screen.inputFrame ?? CGRect(origin: .zero, size: reference)
                 let source = CGRect(x: input.minX / reference.width, y: input.minY / reference.height,
                                     width: input.width / reference.width, height: input.height / reference.height)
@@ -124,8 +142,13 @@ enum SkinLayout {
             // Zone inutilisable par PlayTendo : gardée seulement pour son image.
             guard let kind = zoneKind(item, system: entry.info.system, folder: entry.folder, scale: scale)
                 ?? (picture != nil ? .decoration : nil) else { continue }
+            var thumb: SkinZone.Thumb?
+            if case .directional = kind, let head = item.thumbstick, head.size.width > 0, head.size.height > 0 {
+                thumb = SkinZone.Thumb(url: entry.folder.appendingPathComponent(head.name),
+                                       size: CGSize(width: head.size.width * scale, height: head.size.height * scale))
+            }
             zones.append(SkinZone(kind: kind, frame: place(item.frame), hitFrame: place(extended),
-                                  picture: picture, background: background))
+                                  picture: picture, background: background, thumb: thumb))
         }
 
         // Skin sans bouton menu : celui de PlayTendo, en haut à droite (sinon le menu pause serait inaccessible).
@@ -241,8 +264,12 @@ enum SkinLayout {
         }
         let best = info.representations.filter { $0.orientation == orientation && $0.device == device }
             .min { cost($0) < cost($1) }
-        // Forme trop différente (petit écran trapu du Duo plié : 466×678) : le skin y serait tout petit.
-        guard let best, mismatch(best) <= 0.35 else { return nil }
+        guard let best else { return nil }
+        // Skin trop étroit pour l'écran (skin iPhone sur le petit écran trapu du Duo plié, 466×678) : il y serait
+        // tout petit, avec des bandes vides sur les côtés. Un skin moins haut que l'écran en portrait (manette seule,
+        // posée en bas : N64 Ultra64 414×480) ou moins large en paysage reste valable.
+        let spread = log(best.mappingSize.width / best.mappingSize.height / screenAspect)
+        if orientation == .portrait ? spread < -0.35 : spread > 0.35 { return nil }
         return best
     }
 

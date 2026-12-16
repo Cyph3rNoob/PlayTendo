@@ -270,6 +270,18 @@ final class TouchControlsView: UIView {
     }
 
     private func update() {
+        // Croix dessinée en stick : la tête revient au centre quand plus aucun doigt ne la tient.
+        if !skinThumbLayers.isEmpty {
+            let held = Set(touches.values.compactMap { role -> Int? in
+                if case .skin(let zone, _) = role { return zone }
+                return nil
+            })
+            for zone in skinThumbLayers.keys where !held.contains(zone) && zone < skinZones.count
+                && skinZones[zone].thumb != nil && skinStickOffsets[zone] != nil {
+                skinStickOffsets[zone] = nil
+                placeSkinThumb(zone)
+            }
+        }
         var now = Set<TouchInput>()
         for role in touches.values {
             switch role {
@@ -393,6 +405,7 @@ final class TouchControlsView: UIView {
             return .skin(zone, inputs)
         case .directional:
             onTouchDown?()
+            tiltSkinThumb(zone, to: point)
             return .skin(zone, directionInputs(zone, point))
         case .stick:
             onTouchDown?()
@@ -408,12 +421,15 @@ final class TouchControlsView: UIView {
     /// l'app et les sticks ne se prennent qu'au premier toucher).
     private func moveSkinTouch(from zone: Int, to point: CGPoint) -> TouchRole {
         if zone < skinZones.count, case .directional = skinZones[zone].kind, skinZones[zone].hitFrame.contains(point) {
+            tiltSkinThumb(zone, to: point)
             return .skin(zone, directionInputs(zone, point))
         }
         guard let next = skinZone(at: point, extended: true) else { return .skin(zone, []) }
         switch skinZones[next].kind {
         case .press(let inputs, nil): return .skin(next, inputs)
-        case .directional: return .skin(next, directionInputs(next, point))
+        case .directional:
+            tiltSkinThumb(next, to: point)
+            return .skin(next, directionInputs(next, point))
         default: return .skin(zone, [])
         }
     }
@@ -500,12 +516,19 @@ final class TouchControlsView: UIView {
         for (zone, item) in skinZones.enumerated() {
             if let background = item.background { _ = addLayer(background, depth: 1) }
             if let picture = item.picture, let shown = addLayer(picture, depth: 2) { skinPictureLayers[zone] = shown }
-            guard case .stick(_, let url?, let size) = item.kind, size.width > 0, size.height > 0,
-                  let content = image(url, size) else { continue }
+            let head: (url: URL, size: CGSize)?
+            if case .stick(_, let url?, let size) = item.kind {
+                head = (url, size)
+            } else if let thumb = item.thumb {
+                head = (thumb.url, thumb.size)
+            } else {
+                head = nil
+            }
+            guard let head, head.size.width > 0, head.size.height > 0, let content = image(head.url, head.size) else { continue }
             let thumb = CALayer()
             thumb.contents = content
             thumb.contentsGravity = .resizeAspect
-            thumb.bounds = CGRect(origin: .zero, size: size)
+            thumb.bounds = CGRect(origin: .zero, size: head.size)
             thumb.zPosition = 3
             layer.addSublayer(thumb)
             skinThumbLayers[zone] = thumb
@@ -514,6 +537,22 @@ final class TouchControlsView: UIView {
         highlightLayer.zPosition = 4
         if highlightLayer.superlayer == nil { layer.addSublayer(highlightLayer) }
         CATransaction.commit()
+    }
+
+    /// Croix dessinée en stick : sa tête suit le doigt (à fond un peu avant le bord, comme un stick), sans valeur
+    /// analogique envoyée au jeu.
+    private func tiltSkinThumb(_ zone: Int, to point: CGPoint) {
+        guard zone < skinZones.count, skinZones[zone].thumb != nil, skinThumbLayers[zone] != nil else { return }
+        let frame = skinZones[zone].frame
+        var x = (point.x - frame.midX) / max(frame.width / 2 * 0.75, 1)
+        var y = (point.y - frame.midY) / max(frame.height / 2 * 0.75, 1)
+        let length = hypot(x, y)
+        if length > 1 {
+            x /= length
+            y /= length
+        }
+        skinStickOffsets[zone] = CGPoint(x: x, y: y)
+        placeSkinThumb(zone)
     }
 
     private func placeSkinThumb(_ zone: Int) {
@@ -565,6 +604,8 @@ final class TouchControlsView: UIView {
                 case .press:
                     path.append(UIBezierPath(ovalIn: zoneFrame))
                     sunk.insert(zone)
+                case .directional where skinZones[zone].thumb != nil:
+                    break  // Croix dessinée en stick : la tête qui suit le doigt suffit.
                 case .directional(let up, let down, let left, let right):
                     // Croix et boutons C : un halo sur chaque branche appuyée (deux en diagonale).
                     let size = min(zoneFrame.width, zoneFrame.height) * 0.38

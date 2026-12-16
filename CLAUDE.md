@@ -502,7 +502,9 @@ Le « stable » du buildbot RetroArch est recompilé en continu : ce n'est pas u
   jour), aperçu `.apercu-playtendo.png` ; skins livrés avec l'app : dossier `Skins` des ressources (non supprimables) ;
   skin actif `skinActif.<console>`. Étape 2 (affichage) : `Controls/SkinLayout.swift` — disposition de l'orientation
   la plus proche de la forme de l'écran (`representation` : iPad seulement sur grand écran ≥ 500 pt —
-  iPad, Duo ouvert —, iPhone sinon ; forme à plus de 0,35 en log de l'écran refusée, ex. Duo plié 466×678 ; rien
+  iPad, Duo ouvert —, iPhone sinon ; skin trop étroit refusé : écart de forme < −0,35 en log en portrait
+  (> 0,35 en paysage), ex. skin iPhone sur le Duo plié 466×678 ; un skin manette seule posé en bas (N64 Ultra64 414×480) reste
+  valable ; rien
   ne convient → boutons de PlayTendo), skin à ses
   proportions, en bas en portrait s'il est moins haut que l'écran ; écrans du jeu aux `outputFrame`, `inputFrame`
   ramené au repère de la console (agrandi si le skin cite plus : N64 640×480) ; sans `screens`, le jeu dans la place
@@ -515,11 +517,14 @@ Le « stable » du buildbot RetroArch est recompilé en continu : ce n'est pas u
   `touchScreen` ignorées (le toucher passe par les écrans). `TouchControlsView` : bouton dessiné sous le doigt, puis
   écran tactile, puis zone élargie la plus proche ; croix à 8 directions ; stick à fond à 75 % du rayon, tête =
   image du skin ; halo blanc sur un bouton appuyé ; doigts relâchés quand la disposition change. Skin sans bouton
-  menu : celui de PlayTendo en haut à droite. Écrans inversés DS/3DS appliqués aux `source` des écrans du skin.
+  menu : celui de PlayTendo en haut à droite. DS/3DS à deux écrans : écran du haut ou du bas selon
+  l'ordre des `inputFrame`, découpés comme les boutons de PlayTendo (`topScreen`, `bottomScreen(3DS)`) — les `inputFrame`
+  des skins 3DS de Manic sont dans un autre repère (le haut débordait sur le bas). Écrans inversés DS/3DS appliqués aux `source` des écrans du skin.
   Skins Manic EMU : l'image de fond n'a que des emplacements vides, chaque bouton a son image (`asset` › `normal`,
   posée sur son cadre, calque zPosition 2, réduite à 90 % quand on l'appuie ; croix : bascule de 10° en
   perspective vers la direction appuyée) ; socle de stick `background`
-  (nom, taille, offsetX/Y, ignoré si le fichier manque) ; zone sans entrée utile gardée pour son image
+  (nom, taille, offsetX/Y, ignoré si le fichier manque) ; croix avec `thumbstick` (Atomic NDS 2 en paysage) = croix
+  dessinée en stick (`SkinZone.thumb`, tête qui suit le doigt, directions de la croix, retour au centre dans `update`) ; zone sans entrée utile gardée pour son image
   (`SkinZone.Kind.decoration`, jamais touchée) ; halo dans un `CAShapeLayer` au-dessus de tout (zPosition 4). Noms de
   fichiers avec « .. » ou « / » au début refusés. Images des boutons à la transparence du skin, pas à celle des
   boutons de PlayTendo. Étape 4 : manette utilisée (`gamepad.isActive`) → skin effacé comme les boutons de
