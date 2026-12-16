@@ -30,7 +30,7 @@ clone mgba         https://github.com/mgba-emu/mgba        0.10.5
 clone melonds-ds   https://github.com/JesseTG/melonds-ds   v1.4.0
 clone pcsx_rearmed https://github.com/libretro/pcsx_rearmed r26l
 # Phase 2
-clone ppsspp       https://github.com/hrydgard/ppsspp      v1.20.4
+clone ppsspp       https://github.com/hrydgard/ppsspp      v2.0
 # Phase 3 : PS2. ARMSX2, dernière version iOS stable (les « 2.8.x » sont pour Android, les « nightly » des
 # préversions) ; PlayTendo en compile le cœur avec son pilote ps2/PTPS2Host.mm (scripts/build_ps2.sh).
 clone armsx2       https://github.com/ARMSX2/ARMSX2.git    iOSv2.6.0

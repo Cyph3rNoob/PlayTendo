@@ -87,7 +87,7 @@ La phase « Embed cores » du projet copie `cores/ios` (`cores/sim` pour le simu
 | GameCube, Wii | DolphiniOS | 5.0.0b6 (pas de stable iOS) | voir « GameCube / Wii » |
 | PS1 | PCSX-ReARMed | r26l | `Makefile.libretro platform=ios-arm64`, sans dynarec, GPU NEON ; `patch_pcsx.py` (MAXPATHLEN 256 → 1024 : pistes d'un .cue refusées au-delà de 255 caractères, vu au simulateur), `make clean` avant |
 | PS2 | ARMSX2 iOS | 2.6.0 | voir « PS2 » |
-| PSP | PPSSPP | v1.20.4 | CMake `ios.cmake -DLIBRETRO=ON`, cible `ppsspp_libretro` ; `patch_ppsspp_jit.py`, `patch_ppsspp_mac.py` |
+| PSP | PPSSPP | v2.0 | CMake `ios.cmake -DLIBRETRO=ON`, cible `ppsspp_libretro` ; `patch_ppsspp_jit.py` ; `patch_ppsspp_mac.py` inutile depuis la 2.0 (SetGLCoreContext d'origine) ; libretro iOS garde OpenGL ES (seule leur app iOS est en Metal) ; anciens JIT retirés, JIT IR seulement ; plus de dossier `assets/vfpu` ; 1.20.4 gardée dans `sources/ppsspp-1.20.4` (+ moteurs `sources/ppsspp-1.20.4-moteurs`) jusqu'à validation |
 | PS Vita | Vita3K | commit 681f695 (build 4135, pas de stable) | voir « PS Vita » |
 
 Le « stable » du buildbot RetroArch est recompilé en continu : ce n'est pas une version figée.
@@ -329,6 +329,9 @@ Le « stable » du buildbot RetroArch est recompilé en continu : ce n'est pas u
   Dossier système recopié au lancement dans `Application Support/Systeme/PPSSPP` (marqueur `.version`). **Carte
   mémoire = `Documents/Sauvegardes`** : un dossier nommé « PSP » activerait STRIP_PSP, qui sur un système sensible à
   la casse crée les dossiers de sauvegarde sans leurs fichiers ; dossiers SAVEDATA vides retirés au lancement.
+  PPSSPP 2.0 : firmware installé tout seul depuis le disque du jeu (`bAutoUpgradeFirmware`, vrai par défaut ;
+  ex. 6.31 depuis God of War, 24 Mo) dans `Sauvegardes/PSP/NAND` → modules LLE (polices, vidéo). Menu PSP (XMB), films UMD et
+  PS1 par POPS : écartés par lui le 2026-12-16 (« inutile »), ne pas reproposer.
 
 ## 3DS (Azahar)
 - Sources : archive officielle `azahar-unified-source-2126.1.2.tar.xz` (SHA-256 vérifiée) ; MoltenVK v1.4.2

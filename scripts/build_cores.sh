@@ -173,8 +173,9 @@ build_ppsspp() {
   # embarqués dans l'app puis copiés dans <dossier système>/PPSSPP.
   local assets="$ROOT/cores/assets/PPSSPP"
   rm -rf "${assets:?}"; mkdir -p "$assets"
+  # (PPSSPP 2.0 : plus de dossier vfpu, ses tables sont calculées par le moteur.)
   for f in compat.ini compatvr.ini langregion.ini knownfuncs.ini redump.csv \
-           ppge_atlas.zim ppge_atlas.meta flash0 vfpu; do
+           ppge_atlas.zim ppge_atlas.meta flash0; do
     cp -R "$SRC/ppsspp/assets/$f" "$assets/"
   done
   echo "       fichiers PPSSPP : $(du -sh "$assets" | cut -f1 | tr -d ' ')"

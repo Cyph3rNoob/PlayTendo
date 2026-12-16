@@ -18,6 +18,10 @@ text = path.read_text()
 if "PlayTendo" in text:
     print("déjà corrigé : libretro/LibretroGLCoreContext.cpp")
     sys.exit(0)
+if "SetGLCoreContext(true);" in text:
+    # PPSSPP 2.0 : la correction est d'origine.
+    print("inutile : libretro/LibretroGLCoreContext.cpp appelle déjà SetGLCoreContext(true)")
+    sys.exit(0)
 anchor = "\t\tglewInitDone = true;\n\t\tCheckGLExtensions();\n"
 if text.count(anchor) != 1:
     sys.exit("repère introuvable dans libretro/LibretroGLCoreContext.cpp")
