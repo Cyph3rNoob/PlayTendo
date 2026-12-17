@@ -24,15 +24,35 @@ l'app fait (comme Delta ou RetroArch).
 
 ### Mots-clés (100 caractères max., séparés par des virgules, sans espace)
 
-FR : `émulateur,retro,rétro,jeux,manette,console,8-bit,16-bit,arcade,classique,sauvegarde,portable,pixel`
+FR : `émulateur,rétro,jeux,manette,console,8-bit,16-bit,arcade,classique,sauvegarde,portable,pixel,skins`
 
-EN : `emulator,retro,classic,games,controller,console,8-bit,16-bit,arcade,handheld,save,pixel,gaming`
+EN : `emulator,retro,classic,games,controller,console,8-bit,16-bit,arcade,handheld,save,pixel,gaming,skins`
 
 ### Texte promotionnel (170 max., modifiable sans nouvelle version)
 
 FR : `Une seule bibliothèque pour tes jeux rétro, avec jaquettes, sauvegardes, retour arrière et manettes. Gratuit.`
 
 EN : `One library for your retro games, with box art, save states, rewind and controller support. Free.`
+
+---
+
+## Nouveautés de la version 1.1 (« Nouveautés de cette version »)
+
+FR :
+```
+• Skins : 9 skins inclus, et import de tes skins Delta (.deltaskin) et Manic EMU (.manicskin). Choisis-les dans Réglages › Skins ou dans le menu pause.
+• PSP : moteur PPSSPP 2.0.
+• iPhone Duo : affichage adapté, plié comme déplié ; la DS et la 3DS se mettent en pause quand on les referme.
+• Corrections et améliorations.
+```
+
+EN :
+```
+• Skins: 9 skins included, plus import of your Delta (.deltaskin) and Manic EMU (.manicskin) skins. Pick them in Settings › Skins or from the pause menu.
+• PSP: PPSSPP 2.0 engine.
+• iPhone Duo: layouts adapted for folded and unfolded use; DS and 3DS pause when you close them.
+• Bug fixes and improvements.
+```
 
 ---
 
@@ -53,6 +73,7 @@ POUR JOUER
 • Sauvegardes rapides, reprise automatique là où tu t'étais arrêté
 • Retour arrière et avance rapide
 • Manettes Bluetooth (PlayStation, Xbox, Switch, Backbone, Razer Kishi…) et boutons tactiles réglables
+• Skins : 9 inclus, et import des skins Delta et Manic EMU
 • Résolution augmentée et lissage pour la N64, la DS, la 3DS, la PlayStation et la PSP
 • Filtres d'image : net, lissé, CRT, LCD
 • Câble link Game Boy entre deux appareils proches
@@ -90,6 +111,7 @@ PLAY
 • Save states, automatic resume right where you left off
 • Rewind and fast-forward
 • Bluetooth controllers (PlayStation, Xbox, Switch, Backbone, Razer Kishi…) and customizable touch controls
+• Skins: 9 included, plus import of Delta and Manic EMU skins
 • Higher resolution and smoothing for N64, DS, 3DS, PlayStation and PSP
 • Image filters: sharp, smooth, CRT, LCD
 • Game Boy link cable between two nearby devices
@@ -181,6 +203,8 @@ The app is free with AdMob ads (banner in the library, interstitial when leaving
 No just-in-time compilation (JIT) is used: all engines run in interpreter mode.
 PlayTendo's source code is public under GPL-3.0: https://github.com/Cyph3rNoob/PlayTendo
 No account is required. RetroAchievements sign-in (Settings › Online) is optional and uses the user's own retroachievements.org account.
+
+Skins: the 9 controller skins included in the app were made by their authors (R3BEL, starvingartist), who allow them to be reused and shared with credit; they are credited in Settings › Skins and in About › Credits. Users can also import their own Delta (.deltaskin) or Manic EMU (.manicskin) skin files from Settings › Skins.
 ```
 
 ---

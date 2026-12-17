@@ -5,6 +5,7 @@ import SwiftUI
 struct AboutView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(WelcomeView.seenKey) private var welcomeSeen = 0
+    @AppStorage(WhatsNew.seenKey) private var whatsNewSeen = ""
 
     private struct Engine: Identifiable {
         let name: String
@@ -30,7 +31,7 @@ struct AboutView: View {
         Engine(name: "Azahar", version: "2126.1.2", consoles: "Nintendo 3DS", license: "GPL-2.0+", system: .n3ds),
         Engine(name: "MoltenVK", version: "1.4.2", consoles: AboutView.moltenVKConsoles, license: "Apache-2.0", system: .n3ds),
         Engine(name: "PCSX-ReARMed", version: "r26", consoles: "PlayStation", license: "GPL-2.0", system: .psx),
-        Engine(name: "PPSSPP", version: "1.20.4", consoles: "PlayStation Portable", license: "GPL-2.0+", system: .psp),
+        Engine(name: "PPSSPP", version: "2.0", consoles: "PlayStation Portable", license: "GPL-2.0+", system: .psp),
         Engine(name: "ARMSX2 (PCSX2)", version: "iOS 2.6.0", consoles: "PlayStation 2", license: "GPL-3.0", system: .ps2),
     ] + AboutView.vitaEngines).filter { EmulatorSession.engineInstalled(for: $0.system) }
 
@@ -88,6 +89,15 @@ struct AboutView: View {
                         dismiss()
                     } label: {
                         Label(tr("Revoir la présentation"), systemImage: "sparkles")
+                    }
+                    if !WhatsNew.lines.isEmpty {
+                        Button {
+                            // La fenêtre des nouveautés réapparaît par-dessus la bibliothèque, une fois cette page fermée.
+                            whatsNewSeen = ""
+                            dismiss()
+                        } label: {
+                            Label(tr("Nouveautés de la version \(WhatsNew.version)"), systemImage: "gift")
+                        }
                     }
                 }
 

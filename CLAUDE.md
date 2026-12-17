@@ -87,7 +87,7 @@ La phase « Embed cores » du projet copie `cores/ios` (`cores/sim` pour le simu
 | GameCube, Wii | DolphiniOS | 5.0.0b6 (pas de stable iOS) | voir « GameCube / Wii » |
 | PS1 | PCSX-ReARMed | r26l | `Makefile.libretro platform=ios-arm64`, sans dynarec, GPU NEON ; `patch_pcsx.py` (MAXPATHLEN 256 → 1024 : pistes d'un .cue refusées au-delà de 255 caractères, vu au simulateur), `make clean` avant |
 | PS2 | ARMSX2 iOS | 2.6.0 | voir « PS2 » |
-| PSP | PPSSPP | v2.0 | CMake `ios.cmake -DLIBRETRO=ON`, cible `ppsspp_libretro` ; `patch_ppsspp_jit.py` ; `patch_ppsspp_mac.py` inutile depuis la 2.0 (SetGLCoreContext d'origine) ; libretro iOS garde OpenGL ES (seule leur app iOS est en Metal) ; anciens JIT retirés, JIT IR seulement ; plus de dossier `assets/vfpu` ; 1.20.4 gardée dans `sources/ppsspp-1.20.4` (+ moteurs `sources/ppsspp-1.20.4-moteurs`) jusqu'à validation |
+| PSP | PPSSPP | v2.0 | CMake `ios.cmake -DLIBRETRO=ON`, cible `ppsspp_libretro` ; `patch_ppsspp_jit.py` ; `patch_ppsspp_mac.py` inutile depuis la 2.0 (SetGLCoreContext d'origine) ; libretro iOS garde OpenGL ES (seule leur app iOS est en Metal) ; anciens JIT retirés, JIT IR seulement ; plus de dossier `assets/vfpu` ; validée sur iPhone le 2026-12-17 |
 | PS Vita | Vita3K | commit 681f695 (build 4135, pas de stable) | voir « PS Vita » |
 
 Le « stable » du buildbot RetroArch est recompilé en continu : ce n'est pas une version figée.
@@ -541,6 +541,9 @@ Le « stable » du buildbot RetroArch est recompilé en continu : ce n'est pas u
   sans skin intégré. `Entry.name`/`author` (nom de `auteurs.json`), « par <auteur> » dans Réglages › Skins,
   `bundledCredits` dans À propos › Crédits. Un skin importé du même identifiant passe avant l'intégré.
   Jamais de skin ni de capture dans le dépôt.
+- Nouveautés `UI/WhatsNewView.swift` (iOS) : petite fenêtre montrée une fois après le démarrage à ceux qui ont déjà vu la
+  présentation (`WhatsNew.version` ≠ clé `nouveautesVues`) ; un nouveau joueur voit la présentation, qui la marque vue ;
+  pubs préparées après elle ; À propos › « Nouveautés de la version… » la rouvre. À chaque version : `version` et `lines`.
 - Présentation `UI/WelcomeView.swift` (`WelcomeView.version`, clé `presentationVue`), À propos, Lisez-moi
   (`Paths`, réécrit s'il change, liste les consoles présentes), fiche de jeu `UI/GameDetailView.swift`.
 

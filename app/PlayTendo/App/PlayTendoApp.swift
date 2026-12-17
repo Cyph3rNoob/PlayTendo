@@ -7,6 +7,7 @@ struct PlayTendoApp: App {
     @StateObject private var jit = JITManager()
     @State private var showBoot = true
     @AppStorage(WelcomeView.seenKey) private var welcomeSeen = 0
+    @AppStorage(WhatsNew.seenKey) private var whatsNewSeen = ""
     /// Thème : mode clair ou sombre (heure, batterie, feuilles du système) et couleur des boutons du système.
     @AppStorage(AppTheme.key) private var theme = AppTheme.neon
     @Environment(\.scenePhase) private var scenePhase
@@ -80,12 +81,26 @@ struct PlayTendoApp: App {
 #endif
     }
 
+    private var showsWhatsNew: Bool {
+        welcomeSeen >= WelcomeView.version && WhatsNew.isPending(seen: whatsNewSeen)
+    }
+
     private var content: some View {
         ZStack {
             LibraryView()
             // Présentation : sous l'animation de démarrage, qui s'efface en la dévoilant.
             if welcomeSeen < WelcomeView.version {
-                WelcomeView { withAnimation(.easeOut(duration: 0.3)) { welcomeSeen = WelcomeView.version } }
+                WelcomeView {
+                    withAnimation(.easeOut(duration: 0.3)) { welcomeSeen = WelcomeView.version }
+                    // Nouveau joueur : la présentation contient déjà tout, pas de fenêtre de nouveautés en plus.
+                    whatsNewSeen = WhatsNew.version
+                }
+                    .transition(.opacity)
+                    .zIndex(1)
+            }
+            // Nouveautés : une fois, à ceux qui avaient déjà l'app (la présentation est déjà vue).
+            if showsWhatsNew {
+                WhatsNewView { withAnimation(.easeOut(duration: 0.25)) { whatsNewSeen = WhatsNew.version } }
                     .transition(.opacity)
                     .zIndex(1)
             }
@@ -119,10 +134,10 @@ struct PlayTendoApp: App {
             if phase == .background { PTLogFlush() }
         }
 #if PLAYTENDO_APPSTORE
-        // Pubs : consentement puis démarrage, une fois l'animation et la présentation passées (et à chaque retour
+        // Pubs : consentement puis démarrage, une fois l'animation, la présentation et les nouveautés passées (et à chaque retour
         // dans l'app tant que ce n'est pas fait).
-        .task(id: !showBoot && welcomeSeen >= WelcomeView.version && scenePhase == .active) {
-            guard !showBoot, welcomeSeen >= WelcomeView.version, scenePhase == .active else { return }
+        .task(id: !showBoot && welcomeSeen >= WelcomeView.version && !showsWhatsNew && scenePhase == .active) {
+            guard !showBoot, welcomeSeen >= WelcomeView.version, !showsWhatsNew, scenePhase == .active else { return }
             await Ads.shared.prepare()
         }
 #endif

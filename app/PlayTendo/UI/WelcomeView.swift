@@ -263,6 +263,8 @@ struct WelcomeView: View {
 #if os(iOS)
             WelcomeLine(icon: "hand.draw",
                         text: tr("Les boutons à l'écran se déplacent et changent de taille comme tu veux (menu pause › Modifier les boutons)."))
+            WelcomeLine(icon: "paintbrush",
+                        text: tr("Des skins pour habiller l'écran de jeu : Réglages › Skins, puis menu pause › Skin."))
 #else
             WelcomeLine(icon: "keyboard", text: tr("Les touches du clavier se changent console par console (Réglages › Clavier)."))
 #endif

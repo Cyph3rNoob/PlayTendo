@@ -35,7 +35,7 @@ Les versions prêtes à installer sont dans **[Releases](../../releases)** :
 | GameCube, Wii | Dolphin (DolphiniOS) | 5.0.0b6 |
 | PlayStation | PCSX-ReARMed | r26l |
 | PlayStation 2 | ARMSX2 iOS | 2.6.0 |
-| PlayStation Portable | PPSSPP | v1.20.4 |
+| PlayStation Portable | PPSSPP | v2.0 |
 | PS Vita (**expérimental**) | Vita3K | build 4135 |
 
 **PS Vita : expérimental.** Le moteur Vita3K n'a pas encore de version stable : certains jeux plantent, s'affichent
@@ -64,6 +64,9 @@ Documents.
   quittée, et une reprise qui fait planter le jeu est mise de côté.
 - **Commandes** : boutons à l'écran déplaçables et redimensionnables (iPhone, iPad), clavier par console (Mac),
   manettes Bluetooth ou USB (Switch, Xbox, PlayStation) avec touches sur mesure, vibrations.
+- **Skins** (iPhone, iPad) : import des skins Delta (.deltaskin) et Manic EMU (.manicskin), un skin par console,
+  choisi dans le menu pause ; 9 skins livrés avec la version App Store, partagés par leurs auteurs (crédits dans
+  **À propos**).
 - **2 Joueurs** : branche une deuxième manette et elle joue le joueur 2 sur les consoles de salon (NES, Super Nintendo, N64, PlayStation, PS2, GameCube, Wii).
 - **Ensemble** : câble link Game Boy / Color entre deux appareils proches (l'hôte accepte chaque appareil), DS en
   ligne par des serveurs de passionnés (Kaeru WFC), succès RetroAchievements.
