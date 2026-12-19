@@ -16,7 +16,7 @@ struct SettingsView: View {
     @ObservedObject private var achievements = Achievements.shared
     @AppStorage(BootSound.enabledKey) private var bootSound = true
     @AppStorage(AppLanguage.key) private var language = AppLanguage.automatic
-    @AppStorage(AppTheme.key) private var theme = AppTheme.neon
+    @AppStorage(AppTheme.key) private var theme = AppTheme.glass
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var stikDebugInstalled = false
@@ -87,7 +87,7 @@ struct SettingsView: View {
 
     /// Rubriques des Réglages : une ligne par rubrique sur l'accueil (iPhone, iPad), une page dans la barre de gauche (Mac).
     private enum Page: String, CaseIterable, Identifiable {
-        case appearance, play, skins, turbo, online, keyboard, systemFiles, folders
+        case appearance, play, skins, shaders, textures, turbo, online, keyboard, systemFiles, folders
 
         var id: String { rawValue }
 
@@ -96,6 +96,8 @@ struct SettingsView: View {
             case .appearance: tr("Apparence")
             case .play: tr("En jeu")
             case .skins: tr("Skins")
+            case .shaders: tr("Shaders")
+            case .textures: tr("Textures HD")
             case .turbo: tr("Mode turbo (JIT)")
             case .online: tr("En ligne")
             case .keyboard: tr("Clavier")
@@ -109,6 +111,8 @@ struct SettingsView: View {
             case .appearance: tr("Langue, thème, son au démarrage")
             case .play: tr("Performances, vibrations, Rumble Pak N64")
             case .skins: tr("Apparence des boutons, par console")
+            case .shaders: tr("Effets d'écran CRT, LCD…, ajout de shaders")
+            case .textures: tr("Packs de textures NES, N64, PSP, 3DS")
             case .turbo: tr("État, activation, ce qu'il faut")
             case .online: EmulatorSession.engineInstalled(for: .nds) ? tr("RetroAchievements, DS en ligne") : "RetroAchievements"
             case .keyboard, .folders: ""
@@ -121,6 +125,8 @@ struct SettingsView: View {
             case .appearance: "paintpalette"
             case .play: "gamecontroller"
             case .skins: "paintbrush.pointed"
+            case .shaders: "camera.filters"
+            case .textures: "photo.stack"
             case .turbo: "bolt"
             case .online: "globe"
             case .keyboard: "keyboard"
@@ -150,9 +156,9 @@ struct SettingsView: View {
 
 #if os(iOS) && PLAYTENDO_APPSTORE
         // Version App Store : pas de mode turbo (JIT interdit).
-        static var visible: [Page] { [.appearance, .play, .skins, .online] + (hasSystemFiles ? [.systemFiles] : []) }
+        static var visible: [Page] { [.appearance, .play, .skins, .shaders, .textures, .online] + (hasSystemFiles ? [.systemFiles] : []) }
 #elseif os(iOS)
-        static var visible: [Page] { [.appearance, .play, .skins, .turbo, .online] + (hasSystemFiles ? [.systemFiles] : []) }
+        static var visible: [Page] { [.appearance, .play, .skins, .shaders, .textures, .turbo, .online] + (hasSystemFiles ? [.systemFiles] : []) }
 #else
         static var visible: [Page] { [.appearance, .play, .online, .keyboard] + (hasSystemFiles ? [.systemFiles] : []) + [.folders] }
 #endif
@@ -174,6 +180,12 @@ struct SettingsView: View {
 #else
             return nil
 #endif
+        case .shaders:
+            let count = ShaderImports.shared.entries.count
+            return count > 0 ? ("\(count)", Neon.dim) : nil
+        case .textures:
+            let count = TextureImports.shared.packs.count
+            return count > 0 ? ("\(count)", Neon.dim) : nil
         case .play, .keyboard, .folders: return nil
         }
     }
@@ -212,7 +224,7 @@ struct SettingsView: View {
 #if PLAYTENDO_VITA
             vitaSection
 #endif
-        case .skins, .keyboard, .folders:
+        case .skins, .shaders, .textures, .keyboard, .folders:
             EmptyView()
         }
     }
@@ -229,6 +241,7 @@ struct SettingsView: View {
                         NavigationLink(value: page) { pageRow(page) }
                     }
                 }
+                TroubleSection()
             }
             // Thème changé : la liste est refaite avec ses nouvelles couleurs.
             .id(theme)
@@ -237,6 +250,12 @@ struct SettingsView: View {
             .navigationDestination(for: Page.self) { page in
                 if page == .skins {
                     SkinsView()
+                        .id(theme)
+                } else if page == .shaders {
+                    ShadersView()
+                        .id(theme)
+                } else if page == .textures {
+                    TexturesView()
                         .id(theme)
                 } else {
                     List { sections(of: page) }
@@ -466,9 +485,9 @@ struct SettingsView: View {
             }
         } footer: {
 #if os(iOS)
-            Text(tr("Automatique : la langue de l'iPhone (le français s'il passe avant l'anglais, sinon l'anglais)."))
+            Text(tr("Automatique : la langue de l'iPhone si PlayTendo la connaît, sinon l'anglais."))
 #else
-            Text(tr("Automatique : la langue du Mac (le français s'il passe avant l'anglais, sinon l'anglais)."))
+            Text(tr("Automatique : la langue du Mac si PlayTendo la connaît, sinon l'anglais."))
 #endif
         }
     }

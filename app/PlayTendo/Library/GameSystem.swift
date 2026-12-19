@@ -335,7 +335,7 @@ enum GameSystem: String, CaseIterable, Identifiable, Codable {
                 "citra_use_cpu_jit": Self.jitOption,
                 "citra_use_shader_jit": Self.jitOption,
                 "citra_language_value": "French",
-            ].merging(N3DSSettings.coreOptions) { $1 }
+            ].merging(N3DSSettings.coreOptions) { $1 }.merging(TexturePacks.coreOptions(for: self)) { $1 }
         case .psx:
             ["pcsx_rearmed_drc": "disabled"].merging(PS1Settings.coreOptions) { $1 }
         case .n64:
@@ -344,7 +344,7 @@ enum GameSystem: String, CaseIterable, Identifiable, Codable {
                 "mupen64plus-cpucore": "cached_interpreter",
                 "mupen64plus-rdp-plugin": "gliden64",
                 "mupen64plus-rsp-plugin": "hle",
-            ].merging(N64Settings.coreOptions) { $1 }
+            ].merging(N64Settings.coreOptions) { $1 }.merging(TexturePacks.coreOptions(for: self)) { $1 }
         case .psp:
             // Avec la réserve JIT de l'app : recompilation (JIT) ; sinon l'interpréteur « IR », le plus
             // rapide sans recompilation. Résolution et lissage des textures : réglages de l'utilisateur.
@@ -358,7 +358,10 @@ enum GameSystem: String, CaseIterable, Identifiable, Codable {
                 "ppsspp_enable_upnp": "disabled",
                 // Codes de triche (CWCheat) : lus par PPSSPP seulement si activés.
                 "ppsspp_cheats": "enabled",
-            ].merging(PSPSettings.coreOptions) { $1 }
+            ].merging(PSPSettings.coreOptions) { $1 }.merging(TexturePacks.coreOptions(for: self)) { $1 }
+        case .nes:
+            // Textures HD (packs HD de Mesen) : seulement si un pack est là.
+            TexturePacks.coreOptions(for: self)
         default:
             [:]
         }

@@ -33,6 +33,11 @@ Mémoire : 9. vk_texture_runtime.cpp (2026-10-25, optimisation) : le tampon d'en
    arrière-plan (`async_shader_compilation`, réglage d'Azahar que la version libretro ne propose pas, coupé par
    défaut) : un dessin dont l'effet n'est pas prêt est sauté au lieu de figer le jeu le temps de le compiler (les
    « Lenteur » du journal). Les tout petits dessins (6 sommets au plus) l'attendent toujours.
+
+Plantage : 11. vk_graphics_pipeline (2026-12-18, plantage de la 1.0 sur iPhone 11 le 2026-12-08, remonté par Apple :
+   GraphicsPipeline::Build ← RasterizerVulkan::Draw) : quand le pilote (Metal par MoltenVK) refuse de créer un effet
+   graphique, vulkan.hpp lève une exception que rien ne rattrape → l'app entière s'arrête. L'échec est rattrapé et
+   noté au journal, l'effet est marqué raté et ses dessins sont sautés (un détail manque à l'image, le jeu continue).
 """
 import os
 import sys
@@ -208,4 +213,88 @@ patch("src/citra_libretro/core_settings.cpp", [
      "\n"
      "    // PlayTendo : effets graphiques préparés en arrière-plan (voir patch_azahar.py).\n"
      "    Settings::values.async_shader_compilation = true;\n"),
+])
+
+patch("src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp", [
+    ("bool GraphicsPipeline::TryBuild(bool wait_built) {\n",
+     "bool GraphicsPipeline::TryBuild(bool wait_built) {\n"
+     "    // PlayTendo : effet que le pilote a refusé de créer : ses dessins sont sautés.\n"
+     "    if (build_failed) {\n"
+     "        return false;\n"
+     "    }\n"
+     "\n"),
+    ("    auto result = instance.GetDevice().createGraphicsPipelineUnique(pipeline_cache, pipeline_info);\n"
+     "    if (result.result == vk::Result::eSuccess) {\n"
+     "        pipeline = std::move(result.value);\n"
+     "    } else if (result.result == vk::Result::eErrorPipelineCompileRequiredEXT) {\n"
+     "        return false;\n"
+     "    } else {\n"
+     "        UNREACHABLE_MSG(\"Graphics pipeline creation failed!\");\n"
+     "    }\n",
+     "    // PlayTendo : un refus du pilote levait une exception non rattrapée (plantage de l'app, voir patch_azahar.py).\n"
+     "    vk::Result create_result = vk::Result::eErrorUnknown;\n"
+     "    vk::UniquePipeline created;\n"
+     "    try {\n"
+     "        auto result = instance.GetDevice().createGraphicsPipelineUnique(pipeline_cache, pipeline_info);\n"
+     "        create_result = result.result;\n"
+     "        created = std::move(result.value);\n"
+     "    } catch (const vk::SystemError& error) {\n"
+     "        create_result = static_cast<vk::Result>(error.code().value());\n"
+     "    }\n"
+     "    if (create_result == vk::Result::eSuccess) {\n"
+     "        pipeline = std::move(created);\n"
+     "    } else if (create_result == vk::Result::eErrorPipelineCompileRequiredEXT) {\n"
+     "        return false;\n"
+     "    } else {\n"
+     "        LOG_ERROR(Render_Vulkan, \"Graphics pipeline creation failed ({}): draws skipped\",\n"
+     "                  static_cast<int>(create_result));\n"
+     "        build_failed = true;\n"
+     "        MarkDone();\n"
+     "        return false;\n"
+     "    }\n"),
+])
+
+patch("src/video_core/renderer_vulkan/vk_graphics_pipeline.h", [
+    ("    bool is_pending{};\n",
+     "    bool is_pending{};\n"
+     "    std::atomic_bool build_failed{false}; // PlayTendo : effet refusé par le pilote\n"),
+    ("    [[nodiscard]] vk::Pipeline Handle() const noexcept {\n"
+     "        return *pipeline;\n"
+     "    }\n",
+     "    [[nodiscard]] vk::Pipeline Handle() const noexcept {\n"
+     "        return *pipeline;\n"
+     "    }\n"
+     "\n"
+     "    /// PlayTendo : vrai si le pilote a refusé de créer cet effet (ses dessins sont sautés).\n"
+     "    [[nodiscard]] bool Failed() const noexcept {\n"
+     "        return build_failed.load(std::memory_order::relaxed);\n"
+     "    }\n"),
+])
+
+patch("src/video_core/renderer_vulkan/vk_pipeline_cache.cpp", [
+    ("    if (!pipeline->IsDone() && !pipeline->TryBuild(wait_built)) {\n"
+     "        return false;\n"
+     "    }\n",
+     "    if (!pipeline->IsDone() && !pipeline->TryBuild(wait_built)) {\n"
+     "        return false;\n"
+     "    }\n"
+     "    if (pipeline->Failed()) {\n"
+     "        return false; // PlayTendo : effet refusé par le pilote, dessin sauté\n"
+     "    }\n"),
+    ("            cmdbuf.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline->Handle());\n",
+     "            if (!pipeline->Failed()) { // PlayTendo : effet raté pendant la préparation en arrière-plan\n"
+     "                cmdbuf.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline->Handle());\n"
+     "            }\n"),
+])
+
+patch("src/video_core/renderer_vulkan/vk_rasterizer.cpp", [
+    ("        pipeline_cache.BindPipeline(pipeline_info, true);\n"
+     "\n"
+     "        const u32 vertex_count = static_cast<u32>(vertex_batch.size());\n",
+     "        if (!pipeline_cache.BindPipeline(pipeline_info, true)) {\n"
+     "            vertex_batch.clear(); // PlayTendo : effet refusé par le pilote, dessin sauté\n"
+     "            return succeeded;\n"
+     "        }\n"
+     "\n"
+     "        const u32 vertex_count = static_cast<u32>(vertex_batch.size());\n"),
 ])

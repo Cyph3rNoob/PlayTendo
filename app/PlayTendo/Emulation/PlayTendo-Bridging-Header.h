@@ -6,6 +6,7 @@
 #import "PTDolphinEngine.h"
 #import "PTArchive.h"
 #import "PTSecrets.h"
+#import "PTShaderChain.h"
 #if PLAYTENDO_VITA
 #import "PTVitaEngine.h"
 #endif

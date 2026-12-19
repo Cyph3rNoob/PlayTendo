@@ -1,0 +1,3 @@
+/* Version App Store : textes des questions du système, en espagnol. */
+"NSUserTrackingUsageDescription" = "Solo se usa para mostrar anuncios más adecuados. PlayTendo sigue siendo gratis gracias a ellos, y la compra «Quitar los anuncios» los elimina todos.";
+"NSLocalNetworkUsageDescription" = "PlayTendo conecta dos dispositivos cercanos para el cable link de Game Boy (intercambios y combates Pokémon).";

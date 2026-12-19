@@ -28,6 +28,9 @@ cores/mac/
 libs/libarchive/ios/
 libs/libarchive/sim/
 libs/libarchive/mac/
+libs/librashader/ios/
+libs/librashader/sim/
+libs/librashader/mac/
 # Notes privées (journal complet, règles, appareils) : jamais publiées
 notes-privees/
 # Vraies jaquettes de jeux (droits des éditeurs) : jamais publiées avec la vitrine
@@ -47,3 +50,5 @@ vitrine2/
 *.manicskin
 art/*License.png
 skins-integres/
+# Shaders slang de la communauté (scripts/fetch_shaders.py)
+cores/assets/Shaders/libretro/

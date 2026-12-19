@@ -248,18 +248,15 @@ struct AboutView: View {
                     Label(tr("Tes jeux, BIOS et sauvegardes ne quittent jamais ton appareil."), systemImage: "lock.shield")
                     Label(tr("Internet sert seulement à : jaquettes et fiches des jeux (le nom du jeu), codes de triche téléchargés, RetroAchievements (si tu te connectes), jeu en ligne DS et câble link (si tu t'en sers). Toujours par connexion chiffrée."),
                           systemImage: "network")
-                }
-
-                Section(tr("Un souci ?")) {
-#if PLAYTENDO_APPSTORE
-                    Label(tr("Un jeu ne démarre pas : vérifie son format et, pour la PlayStation, son BIOS."), systemImage: "questionmark.circle")
-#else
-                    Label(tr("Un jeu ne démarre pas : vérifie son format, le BIOS (PS2) et le turbo."), systemImage: "questionmark.circle")
-#endif
-                    ShareLink(item: Paths.logFile) {
-                        Label(tr("Partager le journal technique"), systemImage: "doc.text.magnifyingglass")
+                    if ReportView.isAvailable {
+                        Label(tr("Rapport de problème : envoyé seulement quand tu le demandes (journal technique, jamais tes jeux ni tes fichiers)."),
+                              systemImage: "paperplane")
                     }
                 }
+
+#if os(macOS)
+                TroubleSection()
+#endif
 
                 Section(tr("Crédits")) {
                     DisclosureGroup(tr("Moteurs d'émulation et licences")) {
@@ -295,6 +292,9 @@ struct AboutView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
 #endif
+                    Text(tr("Shaders : librashader (MPL-2.0) et shaders de la communauté RetroArch (libretro/slang-shaders, licence de chaque auteur, surtout GPL)."))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
 #if os(iOS)
                     // Skins intégrés : leurs licences demandent de créditer leurs auteurs.
                     let skinCredits = SkinLibrary.shared.bundledCredits

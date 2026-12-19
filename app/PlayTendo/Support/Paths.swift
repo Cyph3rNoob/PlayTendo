@@ -300,7 +300,7 @@ enum Paths {
     /// « Lisez-moi.txt » à la racine de Documents (« Read Me.txt » quand l'app est en anglais : l'autre est retiré),
     /// réécrit s'il a changé. Appelé au lancement et quand la langue change.
     static func writeReadme() {
-        let english = AppLanguage.isEnglish
+        let english = !AppLanguage.isFrench // Lisez-moi anglais pour toutes les autres langues
         let file = documents.appendingPathComponent(english ? "Read Me.txt" : "Lisez-moi.txt")
         try? FileManager.default.removeItem(at: documents.appendingPathComponent(english ? "Lisez-moi.txt" : "Read Me.txt"))
 #if os(iOS)

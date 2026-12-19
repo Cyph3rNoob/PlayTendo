@@ -46,7 +46,12 @@ La phase « Embed cores » du projet copie `cores/ios` (`cores/sim` pour le simu
   `make_sim_cores.sh` (retague pour le simulateur avec vtool ; ne touche ni PS2, ni Dolphin, ni Vita),
   `build_cores_macos.sh` (frameworks Mac Versions/A minos 14 + dylib du banc), `build_libarchive.sh [mac]`,
   `build_azahar.sh [mac]`, `build_ps2.sh sim|ios|mac [Debug|Release]`, `build_dolphin.sh sim|ios|mac`,
-  `build_vita3k.sh [ios|mac]`.
+  `build_vita3k.sh [ios|mac]`, `python3 -I fetch_shaders.py` (pack de 22 shaders slang légers de libretro/slang-shaders,
+  commit figé 3f4b8a3, fichiers utilisés seulement → `cores/assets/Shaders/libretro/`, ignoré par git, 898 Ko ; essai
+  Mac du 2026-12-18 : les 22 passent, ≤ 3,5 ms par image), `build_librashader.sh [ios|sim|mac]` (shaders slang, librashader 0.12.1 figé + SHA-256,
+  partie Metal seule → `libs/librashader/<cible>/librashader.a` + `include/` ; Rust 1.100.1 par rustup dans `~/.cargo`,
+  installé sans toucher au PATH ; `patch_librashader.py` : 1 chaîne Metal aussi sur iPhone ; +7 Mo sur iPhone, 2,8 Mo
+  compressés ; essai Mac du 2026-12-18 : chaîne prête en 0,3 s, shader d'essai juste).
 - App : `zsh scripts/build_app.sh` → `PlayTendo.ipa` (Release, signée ad hoc avec les entitlements, symboles retirés,
   `zip -9`) ; `zsh scripts/build_mac.sh` → `PlayTendo-Mac/PlayTendo.app` + `PlayTendo.dmg`. Vita incluse sauf
   `PLAYTENDO_VITA=0` (les scripts vérifient que VitaCore existe). Les tailles affichées viennent de `stat`.
@@ -101,7 +106,9 @@ Le « stable » du buildbot RetroArch est recompilé en continu : ce n'est pas u
   après la mémoire de sauvegarde derrière la marque « PTRTC1 ». `fillAchievementMemory:`, `appendDiskAtPath:`,
   `switchToDiskAtIndex:`, `setCheats`, `controllerDevice`, `allowsJIT` (`GET_JIT_CAPABLE`), `prefersVulkan`.
 - `Emulation/EmulatorSession.swift` (`@unchecked Sendable`, règles de partage en commentaire) : fil d'émulation
-  (chargement, images, commandes), cadence corrigée ±0,5 % selon le tampon audio, SRAM sauvée toutes les 30 s et à la
+  (chargement, images, commandes), cadence corrigée ±0,5 % selon le tampon audio ; image en retard : rattrapage
+  limité au son manquant pour revenir à 50 ms d'avance (sinon, après un à-coup — texture HD chargée —, le son des images
+  rattrapées s'empilait derrière le silence joué : son de plus en plus en retard, vu sur iPhone le 2026-12-18), SRAM sauvée toutes les 30 s et à la
   pause, moteur protégé par `coreLock`. `autoreleasepool` autour de chaque image, photo et chargement (sans lui, les
   photos du retour arrière s'accumulaient : 3,5 Go). Mesure de lenteur toutes les 10 s (> 2 % d'images en retard →
   ligne « Lenteur »). Garde `isFinite` sur l'horloge (« Horloge recalée »). `requestCoreReload(options:)` : à la
@@ -273,8 +280,41 @@ Le « stable » du buildbot RetroArch est recompilé en continu : ce n'est pas u
 - Menu pause (`PauseMenu` dans `EmulatorView.swift`) : Reprendre ; Sauvegarder › Charger › Retour arrière › Avance
   rapide (`QuickButton`) ; blocs titrés selon la console (IMAGE, ÉCRANS, DISQUE, COMMANDES, CURSEUR 3D…) ; Recommencer
   + Quitter. Paysage et Mac : panneau à onglets de taille fixe. `pick` (réglage de l'app) / `choose` (option moteur).
-  TAILLE pour les consoles à un écran (`pleinEcranPSP`, `pleinEcran2D`) ; FILTRE 2D (`Library/FilterSettings.swift`,
-  `filtre.<console>` : net, lissé, CRT, LCD).
+  TAILLE pour les consoles à un écran (`pleinEcranPSP`, `pleinEcran2D`) ; « Filtre : … » (un seul choix, 1.2 : `Library/FilterSettings.swift` net/lissé pour les consoles 2D, clé `filtre.<console>`, puis les shaders slang ; anciens filtres CRT/LCD maison → shaders CRT/LCD par `FilterSettings.migrate`).
+- Shaders slang (1.2, étape 2 du 2026-12-18) : librashader (`Emulation/PTShaderChain.{h,m}`, pont Objective-C ; une
+  chaîne par écran de jeu, sur `renderQueue`) ; `GameRenderer` : partie affichée recopiée à sa taille d'origine et à
+  l'endroit (`crop`, gameFragment à l'échelle 1), envoyée, puis le shader dessine sur tout le drawable dans une 2e liste
+  de commandes (librashader exige une liste vide) ; `framebufferOnly` coupé quand un shader est actif ; refusé ou
+  échec → journal « Shader … » et image de PlayTendo. `Library/ShaderLibrary.swift` : .slangp de
+  `cores/assets/Shaders` (copié par « Embed cores »), clé `shader.<console>` (identifiant = chemin sans extension, vide
+  = aucun) ; menu pause › IMAGE › « Filtre : … » (fusionné avec net/lissé ; consoles dessinées par PlayTendo). Shaders maison
+  `Shaders/PlayTendo` : CRT, CRT Glow (2 passes, `Original`), LCD ; pack libretro en sous-menus par famille
+  (`ShaderLibrary.Category` d'après le chemin : CRT, Portables, Lissage, NTSC, Importés, Autres). Import (étape 4) :
+  `Library/ShaderImports.swift` + `UI/ShadersView.swift` (Réglages › Shaders, iOS) : .zip seulement (≤ 100 Mo, fichiers
+  slangp/slang/inc/h/glsl/png/jpg, « .. », cachés et __MACOSX sautés, ≤ 2000 fichiers, ≤ 100 presets), chaque preset
+  essayé par `PTShaderChain` (refusés retirés : raison courte au joueur, message complet au journal), rangé dans
+  `Application Support/Shaders/<nom du zip>/` (même nom = mise à jour), identifiant « Importes/<pack>/<chemin> » ;
+  suppression par pack. Essai Mac du 2026-12-18 : bon zip, preset cassé, code faux, archive piégée : OK. Piège : ne jamais appeler `libra_preset_free`
+  après `libra_mtl_filter_chain_create` (le preset est repris ; sur un preset nul, librashader 0.12.1 s'arrête net).
+- Textures HD (1.2, étape 1 du 2026-12-18) : `Library/TexturePacks.swift` — NES (Mesen `mesen_hdpacks`, `BIOS/HdPacks/`,
+  .zip lu tel quel), N64 (GLideN64 `mupen64plus-txHiresEnable` + `EnableEnhancedHighResStorage` = lecture sur le disque,
+  sinon un gros pack ferme l'app ; `BIOS/Mupen64plus/cache/<NOM>_HIRESTEXTURES.hts` ou `hires_texture/<nom interne>/`),
+  PSP (`ppsspp_texture_replacement`, `Sauvegardes/PSP/TEXTURES/<ID>/`, textures.zip lu), 3DS (`citra_custom_textures`,
+  `Sauvegardes/3DS/Azahar/load/textures/<titre 16 chiffres>/`, images seulement). Option activée seulement si un pack
+  est présent (dossiers créés au lancement d'un jeu de la console), fusionnée dans `GameSystem.coreOptions`.
+  Étape 2 : `Library/TextureImports.swift` + `UI/TexturesView.swift` (Réglages › Textures HD, iOS) : console reconnue
+  au contenu (hires.txt → NES, copié tel quel si .zip/.hdn à la racine ; textures.ini → PSP, ID = dossier ou [games] ;
+  *_HIRESTEXTURES.hts/.htc → N64 cache ; dossier 16 hexa → 3DS ; « NOM#…png » → N64 hires_texture), extensions
+  d'images/ini/txt/ogg/hts seulement, place libre vérifiée (marge 300 Mo), même destination = mise à jour. Essai Mac
+  du 2026-12-18 : 11 cas (dont pack inconnu, .hts mal nommé, archive piégée) OK.
+  Pack NES sans `<supportedRom>` : associé au seul jeu NES de même titre (sans parenthèses/crochets), sinon « Choisis
+  le jeu » (menu de la ligne → `assign`, renommé au nom du fichier du jeu). Validé au simulateur (SMB Europe, pack
+  JU). Étape 3 : ligne Nouveautés 1.2 + fiche 6 langues (sans nom de jeu Nintendo : marque).
+  Jeu d'un pack (PSP, 3DS, N64) : `GameIdentifier.texturePackKey` (numéro du disque PSP, identifiant du titre 3DS à
+  0x118 du NCCH en %016llX, nom interne N64 à 0x20 sans espaces de fin comme GLideN64), comparé au nom du pack ;
+  la liste affiche « Pour ton jeu … » ou « Aucun de tes jeux ne correspond ». Menu pause › IMAGE › TEXTURES HD
+  (Originales/HD), montré si `TexturePacks.hasPack(for: game)` (`session.hasTexturePack`), clé `texturesHD.<game.key>` ;
+  NES/N64 : moteur rechargé à la reprise, PSP/3DS : au prochain lancement (lus seulement au démarrage).
 - Reprise automatique : `Paths.resumeFile` (« ….reprise.state », jamais écrasée par la sauvegarde rapide) écrite en
   quittant ; libretro : relue par `pendingReloadState` ; PS2/Dolphin : démarrage direct sur la sauvegarde
   (`prepareBoot`). Garde-fou : `….reprise.essai` posé au chargement, retiré après 10 s de jeu ; encore là au lancement
@@ -347,7 +387,8 @@ Le « stable » du buildbot RetroArch est recompilé en continu : ce n'est pas u
 - Retouches (`patch_azahar.py`) : turbo oaknut/dynarmic dans la réserve (32 Mo par cœur iPhone, MAP_JIT natif sur
   Mac), 6 L3 n'inverse plus les écrans, 7 codes Gateway, 8 `SwitchCache` exige `curr_disk_cache` (un homebrew a le
   numéro 0 : après une reprise, aucun carnet de shaders n'était ouvert → plantage), 9 `UPLOAD_BUFFER_SIZE` 512 → 64 Mo,
-  10 `async_shader_compilation`.
+  10 `async_shader_compilation`, 11 effet graphique refusé par le pilote (exception de vulkan.hpp non rattrapée →
+  plantage de la 1.0 sur iPhone 11, rapport Apple du 2026-12-08) : rattrapé, noté au journal, ses dessins sautés.
 - Simulateur impossible (MoltenVK iPhone retagué abandonne dans `vkCreateInstance` ; avec CoreSimulator 1215,
   assertion Metal `minimumTextureBufferAlignmentForPixelFormat`) : `EmulatorSession.start` refuse la 3DS au
   simulateur avec un message (`targetEnvironment(simulator)`).
@@ -484,14 +525,34 @@ Le « stable » du buildbot RetroArch est recompilé en continu : ce n'est pas u
   Dolphin : fil d'émulation détruit sans join → std::terminate à la sortie.
 
 ## Interface
-- Thèmes (`UI/Theme.swift`, `AppTheme` : Néon, Rétro 8-bit, Minimal sombre, Pixel Art ; clé `theme`) : palette
-  `Neon` calculée, `Font.display` (Orbitron, Press Start 2P à 0,72×, système arrondie), `Chamfer`, `neonGlow`,
-  `CyberBackground`, `LightWaves`, `PixelSunset`. Polices dans `Resources/Fonts` avec licences (`UIAppFonts`).
-- Langue (`Support/Language.swift`, `Support/English.swift`, clé `langue`) : `tr()`, `trMessage` pour les messages
-  Objective-C, `Text(markdown: tr(…))`, `AppLanguage.bytes`.
-- Démarrage : `UI/BootView.swift` (≈ 2 s, toucher pour passer, Réduire les animations) ; son
+- Thèmes (`UI/Theme.swift`, `AppTheme` : Néon, Rétro 8-bit, Minimal sombre, Pixel Art, Liquid Glass ; clé `theme`) :
+  palette `Neon` calculée, `Font.display` (Orbitron, Press Start 2P à 0,72×, système arrondie), `Chamfer`,
+  `neonGlow`, `CyberBackground`, `LightWaves`, `PixelSunset`. Polices dans `Resources/Fonts` avec licences
+  (`UIAppFonts`). Liquid Glass (1.2) : `colorScheme` nil (clair ou sombre de l'appareil, couleurs `Neon.adaptive`),
+  fond `GlassBackdrop` (dégradé maillé immobile, halos sur macOS 14), `liquidGlass(_:tint:interactive:)` (vrai verre
+  iOS/macOS 26, sinon flou `.ultraThinMaterial`), cadres `themedFrame(cut, fill:, stroke:, glass:)` avec un rôle
+  `GlassRole` (panel, control, tinted, inner/accent dans un panneau de verre, solid), `GlassGroup` =
+  `GlassEffectContainer`. Règle (choix du 2026-12-18) : rien d'animé en continu, aucun verre sur un jeu en marche
+  (menu pause seulement, jeu arrêté ; `ToastView(inGame: true)` reste plein). Thème par défaut (1.2) :
+  `AppTheme.prepareDefault()` dans `PlayTendoApp.init` — sans thème choisi, Liquid Glass pour un nouveau joueur,
+  Néon pour qui avait déjà vu la présentation (son app ne change pas d'apparence).
+- Langues (`Support/Language.swift`, clé `langue`) : français (le code), anglais, espagnol, portugais (Brésil), allemand,
+  italien — tables `English`, `Spanish`, `Portuguese`, `German`, `Italian` (mêmes clés, vérifiées par
+  `check_translations.py` ; un texte absent d'une table s'affiche en anglais). « Automatique » = première langue de
+  l'appareil connue, sinon l'anglais (`AppLanguage.current`). `tr()`, `trMessage` pour les messages Objective-C,
+  `Text(markdown: tr(…))`, `AppLanguage.bytes`/`locale`/`code` (résumés ScreenScraper), `isFrench` (« : » espacé,
+  Lisez-moi français ; anglais pour les autres langues). Textes système d'iOS : `app/AppStore/<langue>.lproj`.
+- Démarrage : `UI/BootView.swift` (≈ 2 s, toucher pour passer, Réduire les animations) : `CRTBootView` (écran
+  cathodique) ou, en Liquid Glass, `GlassBootView` (goutte de verre → plaque d'icône à 0,41 s, onde à 0,81 s, même
+  son) ; son
   `Resources/BootSound.m4a` (`scripts/make_boot_sounds.py`, synthèse maison ; `sonDemarrage`) ; logo
   `art/logo-source.jpg` → `swift scripts/make_icon.swift` / `make_mac_icon.swift`.
+  Icône Liquid Glass (1.2, iPhone/iPad) : `app/PlayTendo/AppIconGlass.icon` (Icon Composer) par
+  `swift scripts/make_glass_icon.swift app/PlayTendo/AppIconGlass.icon` — vrais pixels du logo en 3 calques (fond
+  entier sans verre ; manettes découpées par leur bande néon rouge/bleue, en verre) ; cible iPhone
+  `ASSETCATALOG_COMPILER_APPICON_NAME = AppIconGlass` (Xcode en tire les images plates d'iOS 18), Mac = `AppIcon`.
+  Aperçus : `ictool <x.icon> --export-image … --rendition Default|Dark|TintedLight|TintedDark|ClearLight|ClearDark`
+  (dans `Icon Composer.app/Contents/Executables`).
 - Skins (iOS, étape 1 du 2026-12-16 : import et liste ; affichage en jeu à venir) : format Delta « .deltaskin », repris
   par Manic EMU « .manicskin » (zip : `info.json` + PDF/PNG). `Library/Skin.swift` (`SkinInfo.parse`, lecture tolérante :
   `translucent` rangé dans `extendedEdges`, `gameScreenFrame` ancien, entrées combinées ; consoles par
@@ -531,7 +592,7 @@ Le « stable » du buildbot RetroArch est recompilé en continu : ce n'est pas u
   PlayTendo ; menu pause › COMMANDES : « Skin : <nom> » (`PauseMenu.SkinChoice`, `Menu` + `Picker`, « Boutons
   PlayTendo » = aucun skin) si la console a des skins, « Modifier les boutons » masqué quand un skin est dessiné.
   `UI/SkinsView.swift` = Réglages › Skins (ajout seulement ici, pas par le « + » des
-  jeux) ; « Ouvrir avec PlayTendo » (types `com.playtendo.deltaskin`/`manicskin` de l'Info.plist) → `importOpened`, alerte
+  jeux ; lien « Trouver des skins sur DeltaStyles » vers deltastyles.com) ; « Ouvrir avec PlayTendo » (types `com.playtendo.deltaskin`/`manicskin` de l'Info.plist) → `importOpened`, alerte
   dans `PlayTendoApp`. Skins intégrés : archives et captures de licence
   (« Other creators may modify and share… credit ») dans `skins-integres/` (ignoré par git), avec `auteurs.json`
   (`{"<archive>": {"nom", "auteur"}}`) : NES CRT Portable et GB/C OG Pretendo (R3BEL) ; SNES Pocket, Ultra64 C-Stick,
@@ -559,6 +620,12 @@ Le « stable » du buildbot RetroArch est recompilé en continu : ce n'est pas u
   dans un dossier Vita importé.
 
 ## Journaux
+- Rapports de problème (1.2) : section « Un souci ? » (`TroubleSection`, accueil des Réglages sur iPhone/iPad, À propos
+  sur Mac) › « Envoyer un rapport » (`UI/ReportView.swift`, visible si
+  `secrets/rapport_url` et `rapport_token` existent) : message et e-mail facultatifs + les 400 derniers Ko de
+  Journal.txt et Journal-precedent.txt, en JSON https vers le relais `relais/worker.js` (Cloudflare Worker, collé dans le
+  tableau de bord : jeton `X-PlayTendo`, ≤ 2 Mo, 1 rapport / 2 min par IP dans le KV `LIMITES`, e-mail par Resend à la
+  seule adresse `DESTINATION` ; clé Resend uniquement dans le Worker). Échec → partage du journal à la main.
 - `Documents/Journal.txt` (`PTLogLine`) : lignes répétées comptées, plein à 4 Mo, session précédente dans
   `Journal-precedent.txt`, `PTLogFlush` en arrière-plan ; écrit en différé (dernières lignes avant un plantage :
   `xcrun simctl spawn <udid> log show --last 5m --predicate 'process == "PlayTendo"' --style compact`).

@@ -33,6 +33,15 @@ struct SkinsView: View {
                 Text(tr("Fichiers .deltaskin (Delta) ou .manicskin (Manic EMU). Choisis ensuite le skin de chaque console ; « Par défaut » garde les boutons de PlayTendo."))
             }
 
+            // Site de la communauté Delta (skins gratuits au format .deltaskin), ouvert dans Safari.
+            Section {
+                Link(destination: URL(string: "https://deltastyles.com")!) {
+                    Label(tr("Trouver des skins sur DeltaStyles"), systemImage: "safari")
+                }
+            } footer: {
+                Text(tr("Télécharge un skin .deltaskin sur le site, puis touche « Ajouter un skin »."))
+            }
+
             if library.skins.isEmpty {
                 Section {
                     Text(tr("Aucun skin pour l'instant."))

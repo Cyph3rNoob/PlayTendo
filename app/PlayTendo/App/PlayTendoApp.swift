@@ -9,7 +9,7 @@ struct PlayTendoApp: App {
     @AppStorage(WelcomeView.seenKey) private var welcomeSeen = 0
     @AppStorage(WhatsNew.seenKey) private var whatsNewSeen = ""
     /// Thème : mode clair ou sombre (heure, batterie, feuilles du système) et couleur des boutons du système.
-    @AppStorage(AppTheme.key) private var theme = AppTheme.neon
+    @AppStorage(AppTheme.key) private var theme = AppTheme.glass
     @Environment(\.scenePhase) private var scenePhase
 #if os(macOS)
     @NSApplicationDelegateAdaptor(MacAppDelegate.self) private var appDelegate
@@ -34,6 +34,8 @@ struct PlayTendoApp: App {
         MacAppDelegate.registerFonts()
 #endif
         Paths.prepare()
+        // Thème par défaut décidé avant le premier écran (Liquid Glass pour un nouveau joueur).
+        AppTheme.prepareDefault()
         BootSound.prepare()
         // RetroAchievements : reconnexion au compte du joueur dès l'ouverture (jeton gardé dans le Trousseau).
         _ = Achievements.shared

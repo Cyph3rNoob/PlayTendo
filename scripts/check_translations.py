@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Vérifie la traduction anglaise de PlayTendo (Support/Language.swift, Support/English.swift).
+"""Vérifie les traductions de PlayTendo (Support/Language.swift ; tables English, Spanish, Portuguese, German, Italian).
 
 1. Chaque texte passé à tr("…") a sa traduction dans English.table (clé = texte français, chaque valeur insérée
-   \\(…) remplacée par %@) ; même nombre de %@ des deux côtés.
-2. Pas de clé en double dans la table (le dictionnaire ferait planter l'app au lancement).
+   \\(…) remplacée par %@) ; même nombre de %@ des deux côtés. Les autres tables ont exactement les mêmes clés.
+2. Pas de clé en double dans une table (le dictionnaire ferait planter l'app au lancement).
 3. Liste les textes qui ressemblent à du français mais ne passent pas par tr() (hors Journal, commentaires) :
    à relire, certains sont voulus (noms de dossiers, clés de réglages).
 4. Liste les traductions qui ne servent plus (sauf celles des messages Objective-C, traduits par trMessage).
@@ -16,7 +16,8 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP = os.path.join(ROOT, "app", "PlayTendo")
-TABLE = os.path.join(APP, "Support", "English.swift")
+TABLES = ["English", "Spanish", "Portuguese", "German", "Italian"]  # English d'abord : la référence
+TABLE_FILES = {name + ".swift" for name in TABLES}
 
 FRENCH = re.compile(r"[éèàùâêîôûçÉÈÀÊ]|\b(le|la|les|de|du|des|et|un|une|ton|ta|tes|pas|est|sur|dans|avec)\b")
 # Lignes dont les textes ne s'affichent pas (Journal, clés, chemins).
@@ -100,8 +101,8 @@ def strip_comments(text):
     return "".join(out)
 
 
-def read_table():
-    text = open(TABLE, encoding="utf-8").read()
+def read_table(name):
+    text = open(os.path.join(APP, "Support", name + ".swift"), encoding="utf-8").read()
     entries = []
     for number, line in enumerate(text.split("\n"), 1):
         stripped = line.strip()
@@ -119,22 +120,31 @@ def read_table():
 
 def main():
     problems = 0
-    entries = read_table()
-    table = {}
-    for number, key, value in entries:
-        if key in table:
-            print(f"DOUBLON (plante au lancement) : English.swift:{number} {key!r}")
+    tables = {}
+    for name in TABLES:
+        tables[name] = {}
+        for number, key, value in read_table(name):
+            if key in tables[name]:
+                print(f"DOUBLON (plante au lancement) : {name}.swift:{number} {key!r}")
+                problems += 1
+            tables[name][key] = value
+            if key.count("%@") != len(re.findall(r"%(?:\d+\$)?@", value)):
+                print(f"Nombre de %@ différent : {name}.swift:{number} {key!r} → {value!r}")
+                problems += 1
+    table = tables["English"]
+    for name in TABLES[1:]:
+        for key in table.keys() - tables[name].keys():
+            print(f"MANQUANT dans {name}.swift (affiché en anglais) : {key!r}")
             problems += 1
-        table[key] = value
-        if key.count("%@") != len(re.findall(r"%(?:\d+\$)?@", value)):
-            print(f"Nombre de %@ différent : English.swift:{number} {key!r} → {value!r}")
+        for key in tables[name].keys() - table.keys():
+            print(f"EN TROP dans {name}.swift (absent de English.swift) : {key!r}")
             problems += 1
 
     used = set()
     suspects = []
     for folder, _, files in os.walk(APP):
         for name in sorted(files):
-            if not name.endswith(".swift") or name == "English.swift":
+            if not name.endswith(".swift") or name in TABLE_FILES:
                 continue
             path = os.path.join(folder, name)
             relative = os.path.relpath(path, APP)
@@ -183,7 +193,7 @@ def main():
         print(f"\n{len(unused)} traduction(s) inutilisée(s) :")
         for key in unused:
             print(f"  {key!r}")
-    print(f"\n{len(table)} traductions, {len(used)} textes tr() ; {problems} problème(s)")
+    print(f"\n{len(table)} traductions × {len(TABLES)} langues, {len(used)} textes tr() ; {problems} problème(s)")
     sys.exit(1 if problems else 0)
 
 

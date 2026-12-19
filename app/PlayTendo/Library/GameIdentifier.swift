@@ -223,6 +223,12 @@ enum GameIdentifier {
     /// de carte (« NCSD ») dont la première partition est le jeu ; .cxi : le jeu lui-même. Les formats compressés
     /// d'Azahar (.zcci…) et les programmes .3dsx n'en ont pas de lisible : reconnus par leur nom.
     private static func n3dsProductCode(_ url: URL) -> String? {
+        guard let header = n3dsHeader(url), let code = cString(header, at: 0x50), code.hasPrefix("CTR") else { return nil }
+        return cleanSerial(code)
+    }
+
+    /// En-tête NCCH du jeu (à partir de la marque « NCCH »), nil si illisible.
+    private static func n3dsHeader(_ url: URL) -> Data? {
         var ncch: UInt64 = 0
         switch url.pathExtension.lowercased() {
         case "3ds", "cci":
@@ -233,9 +239,33 @@ enum GameIdentifier {
         default:
             return nil
         }
-        guard let header = read(url, offset: ncch + 0x100, count: 0x60), header.prefix(4) == Data("NCCH".utf8),
-              let code = cString(header, at: 0x50), code.hasPrefix("CTR") else { return nil }
-        return cleanSerial(code)
+        guard let header = read(url, offset: ncch + 0x100, count: 0x60), header.prefix(4) == Data("NCCH".utf8) else { return nil }
+        return header
+    }
+
+    // MARK: Textures HD
+
+    /// Ce qui relie un jeu à ses packs de textures HD, en majuscules : PSP = numéro du disque (« UCES00842 »),
+    /// 3DS = identifiant du titre en 16 chiffres hexadécimaux (« 0004000000125600 », nom du dossier d'Azahar),
+    /// N64 = nom interne de la cartouche (« SMASH BROTHERS », nom des packs GLideN64). Nil sinon ou si illisible.
+    static func texturePackKey(for url: URL, system: GameSystem) -> String? {
+        switch system {
+        case .psp:
+            return discSerial(url, system: .psp)?.uppercased()
+        case .n3ds:
+            guard let header = n3dsHeader(url) else { return nil }
+            let programID = UInt64(le32(header, 0x1C)) << 32 | UInt64(le32(header, 0x18))
+            return programID == 0 ? nil : String(format: "%016llX", programID)
+        case .n64:
+            // Comme GLideN64 : 20 octets à 0x20 (ordre .z64), espaces de fin retirés.
+            guard let raw = read(url, offset: 0, count: 0x40) else { return nil }
+            var bytes = [UInt8](bigEndianN64(raw).subdata(in: 0x20..<0x34).prefix { $0 != 0 })
+            while bytes.last == 0x20 { bytes.removeLast() }
+            let name = String(decoding: bytes, as: UTF8.self)
+            return name.isEmpty ? nil : name.uppercased()
+        default:
+            return nil
+        }
     }
 
     private static func ascii(_ data: Data) -> String? {

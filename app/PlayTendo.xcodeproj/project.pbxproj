@@ -329,7 +329,7 @@
 		7F000000000000000000000F /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIconGlass;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -338,11 +338,14 @@
 					"$(inherited)",
 					"$(SRCROOT)/PlayTendo/Emulation/Vulkan",
 					"$(SRCROOT)/../libs/libarchive/include",
+					"$(SRCROOT)/../libs/librashader/include",
 					"$(SRCROOT)/../build/generated",
 				);
 				"OTHER_LDFLAGS[sdk=iphoneos*]" = (
 					"$(inherited)",
 					"$(SRCROOT)/../libs/libarchive/ios/libarchive.a",
+					"$(SRCROOT)/../libs/librashader/ios/librashader.a",
+					"-lc++",
 					"-lz",
 					"-lbz2",
 					"-liconv",
@@ -350,6 +353,8 @@
 				"OTHER_LDFLAGS[sdk=iphonesimulator*]" = (
 					"$(inherited)",
 					"$(SRCROOT)/../libs/libarchive/sim/libarchive.a",
+					"$(SRCROOT)/../libs/librashader/sim/librashader.a",
+					"-lc++",
 					"-lz",
 					"-lbz2",
 					"-liconv",
@@ -359,7 +364,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.playtendo.app;
 				PRODUCT_NAME = PlayTendo;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -373,7 +378,7 @@
 		7F0000000000000000000010 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIconGlass;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -382,11 +387,14 @@
 					"$(inherited)",
 					"$(SRCROOT)/PlayTendo/Emulation/Vulkan",
 					"$(SRCROOT)/../libs/libarchive/include",
+					"$(SRCROOT)/../libs/librashader/include",
 					"$(SRCROOT)/../build/generated",
 				);
 				"OTHER_LDFLAGS[sdk=iphoneos*]" = (
 					"$(inherited)",
 					"$(SRCROOT)/../libs/libarchive/ios/libarchive.a",
+					"$(SRCROOT)/../libs/librashader/ios/librashader.a",
+					"-lc++",
 					"-lz",
 					"-lbz2",
 					"-liconv",
@@ -394,6 +402,8 @@
 				"OTHER_LDFLAGS[sdk=iphonesimulator*]" = (
 					"$(inherited)",
 					"$(SRCROOT)/../libs/libarchive/sim/libarchive.a",
+					"$(SRCROOT)/../libs/librashader/sim/librashader.a",
+					"-lc++",
 					"-lz",
 					"-lbz2",
 					"-liconv",
@@ -403,7 +413,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.playtendo.app;
 				PRODUCT_NAME = PlayTendo;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -432,6 +442,7 @@
 					"$(inherited)",
 					"$(SRCROOT)/PlayTendo/Emulation/Vulkan",
 					"$(SRCROOT)/../libs/libarchive/include",
+					"$(SRCROOT)/../libs/librashader/include",
 					"$(SRCROOT)/../build/generated",
 				);
 				INFOPLIST_FILE = "Info-Mac.plist";
@@ -440,10 +451,12 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"$(SRCROOT)/../libs/libarchive/mac/libarchive.a",
+					"$(SRCROOT)/../libs/librashader/mac/librashader.a",
+					"-lc++",
 					"-lz",
 					"-lbz2",
 					"-liconv",
@@ -475,6 +488,7 @@
 					"$(inherited)",
 					"$(SRCROOT)/PlayTendo/Emulation/Vulkan",
 					"$(SRCROOT)/../libs/libarchive/include",
+					"$(SRCROOT)/../libs/librashader/include",
 					"$(SRCROOT)/../build/generated",
 				);
 				INFOPLIST_FILE = "Info-Mac.plist";
@@ -483,10 +497,12 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"$(SRCROOT)/../libs/libarchive/mac/libarchive.a",
+					"$(SRCROOT)/../libs/librashader/mac/librashader.a",
+					"-lc++",
 					"-lz",
 					"-lbz2",
 					"-liconv",

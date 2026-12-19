@@ -6,7 +6,7 @@ import SwiftUI
 enum WhatsNew {
     /// Dernières nouveautés vues (numéro de `version`).
     static let seenKey = "nouveautesVues"
-    static let version = "1.1"
+    static let version = "1.2"
 
     struct Line: Identifiable {
         let icon: String
@@ -18,10 +18,14 @@ enum WhatsNew {
 #if os(iOS)
     static var lines: [Line] {
         [
-            Line(icon: "paintbrush", title: tr("Skins"),
-                 text: tr("9 skins inclus, et tes skins Delta ou Manic EMU. Réglages › Skins, puis menu pause › Skin.")),
-            Line(icon: "gamecontroller", title: "PSP", text: tr("Nouveau moteur PPSSPP 2.0.")),
-            Line(icon: "iphone", title: "iPhone Duo", text: tr("Affichage adapté, plié comme déplié.")),
+            Line(icon: "drop", title: tr("Liquid Glass"),
+                 text: tr("Nouveau thème en verre, clair ou sombre selon ton appareil : Réglages › Apparence › Thème.")),
+            Line(icon: "globe", title: tr("Langues"),
+                 text: tr("PlayTendo parle aussi espagnol, portugais, allemand et italien.")),
+            Line(icon: "camera.filters", title: tr("Shaders"),
+                 text: tr("Effets d'écran CRT, LCD et plus, ou les tiens : menu pause › IMAGE › Filtre, et Réglages › Shaders.")),
+            Line(icon: "photo.stack", title: tr("Textures HD"),
+                 text: tr("Packs de textures HD faits par des fans pour la NES, la N64, la PSP et la 3DS : Réglages › Textures HD.")),
             Line(icon: "wrench.and.screwdriver", title: "", text: tr("Corrections et améliorations.")),
         ]
     }
@@ -39,7 +43,8 @@ struct WhatsNewView: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.6)
+            // Liquid Glass : voile plus léger, la bibliothèque reste visible à travers le verre.
+            Color.black.opacity(AppTheme.current == .glass ? 0.25 : 0.6)
                 .ignoresSafeArea()
                 .onTapGesture(perform: onClose)
 
@@ -83,14 +88,13 @@ struct WhatsNewView: View {
                         .foregroundStyle(Neon.onAccent)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
-                        .background(Chamfer(cut: 12).fill(Neon.cyan))
+                        .themedFrame(12, fill: Neon.cyan, stroke: Color.clear, glass: .accent(Neon.cyan))
                         .neonGlow(Neon.cyan, radius: 10)
                 }
                 .buttonStyle(.plain)
             }
             .padding(22)
-            .background(Chamfer(cut: 16).fill(Neon.panel))
-            .overlay(Chamfer(cut: 16).strokeBorder(Neon.cyan.opacity(0.6), lineWidth: 1.5))
+            .themedFrame(16, fill: Neon.panel, stroke: Neon.cyan.opacity(0.6), lineWidth: 1.5, glass: .panel)
             .frame(maxWidth: 420)
             .padding(24)
         }
@@ -98,6 +102,6 @@ struct WhatsNewView: View {
 
     /// « Skins : » en français, « Skins: » en anglais ; rien pour une ligne sans titre.
     private func heading(_ line: WhatsNew.Line) -> String {
-        line.title.isEmpty ? "" : line.title + (AppLanguage.isEnglish ? ": " : " : ")
+        line.title.isEmpty ? "" : line.title + (AppLanguage.isFrench ? " : " : ": ")
     }
 }

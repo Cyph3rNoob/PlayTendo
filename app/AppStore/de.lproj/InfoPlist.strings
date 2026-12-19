@@ -1,0 +1,3 @@
+/* Version App Store : textes des questions du système, en allemand. */
+"NSUserTrackingUsageDescription" = "Dient nur dazu, passendere Werbung zu zeigen. PlayTendo bleibt dank ihr kostenlos, und der Kauf „Werbung entfernen“ entfernt sie komplett.";
+"NSLocalNetworkUsageDescription" = "PlayTendo verbindet zwei Geräte in der Nähe für das Game-Boy-Linkkabel (Pokémon-Tausch und -Kämpfe).";

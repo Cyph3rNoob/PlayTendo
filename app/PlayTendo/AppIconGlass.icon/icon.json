@@ -1,0 +1,59 @@
+{
+  "groups" : [
+    {
+      "blend-mode" : "normal",
+      "hidden" : false,
+      "layers" : [
+        {
+          "glass" : true,
+          "hidden" : false,
+          "image-name" : "manette-gauche.png",
+          "name" : "manette-gauche"
+        },
+        {
+          "glass" : true,
+          "hidden" : false,
+          "image-name" : "manette-droite.png",
+          "name" : "manette-droite"
+        }
+      ],
+      "lighting" : "individual",
+      "name" : "Manettes",
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "specular" : true,
+      "translucency" : {
+        "enabled" : false,
+        "value" : 0
+      }
+    },
+    {
+      "blend-mode" : "normal",
+      "hidden" : false,
+      "layers" : [
+        {
+          "glass" : false,
+          "hidden" : false,
+          "image-name" : "fond.png",
+          "name" : "fond"
+        }
+      ],
+      "lighting" : "combined",
+      "name" : "Fond",
+      "shadow" : {
+        "kind" : "none",
+        "opacity" : 0
+      },
+      "specular" : false,
+      "translucency" : {
+        "enabled" : false,
+        "value" : 0
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "squares" : "shared"
+  }
+}

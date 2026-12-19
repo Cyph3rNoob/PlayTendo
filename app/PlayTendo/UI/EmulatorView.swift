@@ -27,8 +27,10 @@ struct EmulatorView: View {
     @State private var wiiController: DolphinSettings.WiiController
     /// PS1 : lissage des bords, fait par l'écran de jeu (filtre FXAA de PlayTendo).
     @AppStorage(PS1Settings.smoothingKey) private var ps1Smoothing = PS1Settings.Smoothing.off.rawValue
-    /// Consoles 2D : filtre de l'image (FilterSettings), gardé pour chaque console.
+    /// Filtre de l'image (FilterSettings), gardé pour chaque console : net ou lissé (consoles 2D), ou un shader slang
+    /// (ShaderLibrary, identifiant ; vide = pas de shader).
     @AppStorage private var screenFilter: Int
+    @AppStorage private var shaderID: String
     /// Boutons sur mesure de cette console, en portrait et en paysage (ControlCustomization).
     @State private var customPortrait: ControlCustomization
     @State private var customLandscape: ControlCustomization
@@ -47,7 +49,9 @@ struct EmulatorView: View {
         let fillKey = Self.fillScreenKey(for: game.system)
         _fillScreen = State(initialValue: UserDefaults.standard.object(forKey: fillKey) as? Bool
                                           ?? (fillKey == Self.fillScreenKeyAnalog))
+        FilterSettings.migrate(game.system)
         _screenFilter = AppStorage(wrappedValue: FilterSettings.Filter.sharp.rawValue, FilterSettings.key(for: game.system))
+        _shaderID = AppStorage(wrappedValue: "", ShaderLibrary.key(for: game.system))
         _wiiController = State(initialValue: DolphinSettings.controller(for: game))
         let variant = game.system == .wii ? DolphinSettings.controller(for: game).rawValue : nil
         _customPortrait = State(initialValue: .load(key: ControlCustomization.key(system: game.system, variant: variant,
@@ -287,7 +291,7 @@ struct EmulatorView: View {
 #endif
             }
             if let toast = session.toast {
-                ToastView(text: toast)
+                ToastView(text: toast, inGame: true)
                     .position(x: bounds.midX, y: max(layout.gameRect.minY, 20) + 34)
             }
             // Câble link : le Game Boy attend la réponse de l'autre (jeu figé).
@@ -410,10 +414,8 @@ struct EmulatorView: View {
             ForEach(Array(layout.screens.enumerated()), id: \.offset) { _, screen in
                 GameScreen(frameBuffer: session.frameBuffer, source: screen.source,
                            smoothing: game.system == .psx && ps1Smoothing == PS1Settings.Smoothing.on.rawValue,
-                           filter: FilterSettings.systems.contains(game.system)
-                               ? FilterSettings.shaderMode(FilterSettings.Filter(rawValue: screenFilter) ?? .sharp,
-                                                           system: game.system)
-                               : 0)
+                           filter: FilterSettings.systems.contains(game.system) && screenFilter == 1 ? 1 : 0,
+                           shader: ShaderLibrary.entry(id: shaderID)?.url)
                     .frame(width: screen.frame.width, height: screen.frame.height)
                     .position(x: screen.frame.midX, y: screen.frame.midY)
             }
@@ -437,6 +439,7 @@ struct EmulatorView: View {
                          fillScreen: Self.hasTouchControls && controls.canFillScreen && landscape && !ps2FillsForController
                             ? fill : nil,
                          filter: FilterSettings.systems.contains(game.system) ? $screenFilter : nil,
+                         shader: session.engineView == nil ? $shaderID : nil,
                          wiiController: game.system == .wii ? wii : nil,
                          onEditControls: Self.hasTouchControls && !skinShown ? { editControls() } : nil,
                          skinChoice: skinChoice(),
@@ -598,8 +601,11 @@ private struct PauseMenu: View {
     let touchSize: Binding<DSTouchSize>?
     /// En paysage : image réduite (boutons à côté) ou plein écran (boutons par-dessus) ; nil = réglage masqué.
     let fillScreen: Binding<Bool>?
-    /// Consoles 2D : filtre de l'image (`FilterSettings.Filter`) ; nil pour les autres.
+    /// Filtre de l'image : net ou lissé (`FilterSettings.Filter`, consoles 2D ; nil pour les autres) et shader slang
+    /// (`ShaderLibrary`, identifiant ; vide = aucun ; nil si PlayTendo ne dessine pas l'image : moteurs autonomes).
+    /// Un seul choix à l'écran, « Filtre : … ».
     let filter: Binding<Int>?
+    let shader: Binding<String>?
     /// Wii : manette utilisée (nil = réglage masqué).
     let wiiController: Binding<DolphinSettings.WiiController>?
     /// iPhone, iPad : mode édition des boutons à l'écran (nil sur Mac, et quand un skin est dessiné).
@@ -633,6 +639,8 @@ private struct PauseMenu: View {
     @AppStorage(N3DSSettings.smoothingKey) private var n3dsSmoothing = N3DSSettings.Smoothing.off.rawValue
     /// 3DS : curseur 3D choisi pendant que le menu est ouvert (sinon celui retenu pour le jeu).
     @State private var n3dsSliderChoice: Int?
+    /// Textures HD choisies dans ce menu (nil : réglage enregistré du jeu, `TexturePacks.isEnabled`).
+    @State private var texturesChoice: Bool?
     /// DS : résolution (gardée pour tous ses jeux).
     @AppStorage(DSSettings.resolutionKey) private var dsResolution = DSSettings.Resolution.x1.rawValue
 #if PLAYTENDO_VITA
@@ -661,7 +669,7 @@ private struct PauseMenu: View {
 #if os(macOS)
         true
 #else
-        hasImageSettings || fillScreen != nil || filter != nil
+        hasImageSettings || fillScreen != nil || filter != nil || shader != nil
 #endif
     }
 
@@ -759,7 +767,7 @@ private struct PauseMenu: View {
             HStack(spacing: 0) {
                 sidebar
                     .frame(width: 236)
-                    .background(Color.black.opacity(0.22))
+                    .background(AppTheme.current == .glass ? Neon.text.opacity(0.05) : Color.black.opacity(0.22))
                 Rectangle()
                     .fill(Neon.cyan.opacity(0.2))
                     .frame(width: 1)
@@ -776,10 +784,11 @@ private struct PauseMenu: View {
                 }
             }
             .clipShape(Chamfer(cut: 22))
-            .background(Chamfer(cut: 22).fill(Neon.panel.opacity(0.97)))
-            .overlay(Chamfer(cut: 22).stroke(LinearGradient(colors: [Neon.cyan, Neon.magenta.opacity(0.6)],
-                                                           startPoint: .topLeading, endPoint: .bottomTrailing),
-                                            lineWidth: 1.2))
+            // Liquid Glass : panneau de verre sur l'image du jeu, arrêté pendant le menu pause.
+            .themedFrame(22, fill: Neon.panel.opacity(0.97),
+                         stroke: LinearGradient(colors: [Neon.cyan, Neon.magenta.opacity(0.6)],
+                                                startPoint: .topLeading, endPoint: .bottomTrailing),
+                         lineWidth: 1.2, glass: .panel)
             .neonGlow(Neon.cyan, radius: 14)
             .frame(width: min(geometry.size.width - 32, 720), height: min(geometry.size.height - 24, 440))
             .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
@@ -856,10 +865,10 @@ private struct PauseMenu: View {
         }
         .padding(20)
         .frame(maxWidth: 340)
-        .background(Chamfer(cut: 22).fill(Neon.panel.opacity(0.94)))
-        .overlay(Chamfer(cut: 22).stroke(LinearGradient(colors: [Neon.cyan, Neon.magenta.opacity(0.6)],
-                                                       startPoint: .topLeading, endPoint: .bottomTrailing),
-                                        lineWidth: 1.2))
+        .themedFrame(22, fill: Neon.panel.opacity(0.94),
+                     stroke: LinearGradient(colors: [Neon.cyan, Neon.magenta.opacity(0.6)],
+                                            startPoint: .topLeading, endPoint: .bottomTrailing),
+                     lineWidth: 1.2, glass: .panel)
         .neonGlow(Neon.cyan, radius: 14)
         .padding(24)
     }
@@ -1004,8 +1013,71 @@ private struct PauseMenu: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
                 .foregroundStyle(Neon.text)
-                .background(Chamfer(cut: 10).fill(Neon.text.opacity(0.07)))
-                .overlay(Chamfer(cut: 10).stroke(Neon.text.opacity(0.25), lineWidth: 1))
+                .themedFrame(10, fill: Neon.text.opacity(0.07), stroke: Neon.text.opacity(0.25), glass: .inner)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Filtre de l'image, un seul choix : Net et Lissé (consoles 2D) ou Aucun (les autres), puis les shaders slang. Un
+    /// toucher ouvre la liste, sans quitter le jeu ; appliqué tout de suite à l'image en pause, derrière le menu.
+    private var filterButton: some View {
+        let groups = shader == nil ? [] : ShaderLibrary.groups
+        let current = ShaderLibrary.entry(id: shader?.wrappedValue ?? "")
+        let smooth = filter?.wrappedValue == FilterSettings.Filter.smooth.rawValue
+        let sharpName = filter == nil ? tr("Aucun") : tr("Net")
+        let name = current?.name ?? (smooth ? tr("Lissé") : sharpName)
+        let selection = Binding<String>(
+            get: { current?.id ?? (smooth ? FilterSettings.smoothTag : FilterSettings.sharpTag) },
+            set: { value in
+                pick {
+                    switch value {
+                    case FilterSettings.sharpTag:
+                        shader?.wrappedValue = ""
+                        filter?.wrappedValue = FilterSettings.Filter.sharp.rawValue
+                    case FilterSettings.smoothTag:
+                        shader?.wrappedValue = ""
+                        filter?.wrappedValue = FilterSettings.Filter.smooth.rawValue
+                    default:
+                        shader?.wrappedValue = value
+                    }
+                }
+            })
+        return Menu {
+            Picker(tr("Filtre"), selection: selection) {
+                Text(sharpName).tag(FilterSettings.sharpTag)
+                if filter != nil { Text(tr("Lissé")).tag(FilterSettings.smoothTag) }
+                if let own = groups.first(where: { $0.category == .playTendo }) {
+                    Divider()
+                    ForEach(own.entries) { entry in
+                        Text(entry.name).tag(entry.id)
+                    }
+                }
+            }
+            // Pack de la communauté : un sous-menu par famille (coche sur celle du shader choisi).
+            ForEach(groups.filter { $0.category != .playTendo }, id: \.category) { group in
+                Menu {
+                    Picker(group.category.title, selection: selection) {
+                        ForEach(group.entries) { entry in
+                            Text(entry.name).tag(entry.id)
+                        }
+                    }
+                } label: {
+                    if current?.category == group.category {
+                        Label(group.category.title, systemImage: "checkmark")
+                    } else {
+                        Text(group.category.title)
+                    }
+                }
+            }
+        } label: {
+            Label(tr("Filtre : \(name)"), systemImage: "camera.filters")
+                .font(.system(size: 16, weight: .semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .foregroundStyle(Neon.text)
+                .themedFrame(10, fill: Neon.text.opacity(0.07), stroke: Neon.text.opacity(0.25), glass: .inner)
         }
         .buttonStyle(.plain)
     }
@@ -1058,15 +1130,8 @@ private struct PauseMenu: View {
                 pick { fillScreen.wrappedValue = value == 1 }
             }
         }
-        if let filter {
-            NeonSegments(title: tr("FILTRE"), detail: nil,
-                         options: FilterSettings.Filter.allCases.map {
-                             ($0.rawValue, FilterSettings.label($0, system: session.game.system))
-                         },
-                         selection: filter.wrappedValue) { value in
-                pick { filter.wrappedValue = value }
-            }
-        }
+        if filter != nil || shader != nil { filterButton }
+        if session.hasTexturePack { texturesPicker }
         NeonSegments(title: tr("PERFORMANCES"), detail: nil,
                      options: [(0, tr("Masquées")), (1, tr("Affichées"))],
                      selection: showPerformance ? 1 : 0) { value in
@@ -1080,6 +1145,26 @@ private struct PauseMenu: View {
             onResume()
         }
 #endif
+    }
+
+    /// Textures HD du jeu (pack présent) : NES et N64 rechargent le moteur à la reprise (partie gardée), PSP et 3DS
+    /// ne lisent ce réglage qu'au démarrage du jeu.
+    private var texturesPicker: some View {
+        let system = session.game.system
+        let enabled = texturesChoice ?? TexturePacks.isEnabled(for: session.game)
+        let later = TexturePacks.appliesAtNextLaunch(system) && texturesChoice != nil
+            && texturesChoice != session.texturesAtLaunch
+        return NeonSegments(title: tr("TEXTURES HD"), detail: later ? tr("au prochain lancement") : nil,
+                            options: [(0, tr("Originales")), (1, tr("HD"))],
+                            selection: enabled ? 1 : 0) { value in
+            let on = value == 1
+            guard on != enabled else { return }
+            pick { texturesChoice = on }
+            TexturePacks.setEnabled(on, for: session.game)
+            if !TexturePacks.appliesAtNextLaunch(system) {
+                session.requestCoreReload(options: TexturePacks.engineOptions(for: system, enabled: on))
+            }
+        }
     }
 
     @ViewBuilder private var screensSection: some View {
@@ -1394,8 +1479,7 @@ private struct QuickButton: View {
             .foregroundStyle(Neon.text)
             .frame(maxWidth: .infinity, minHeight: 58)
             .padding(.horizontal, 3)
-            .background(Chamfer(cut: 9).fill(Neon.text.opacity(0.07)))
-            .overlay(Chamfer(cut: 9).stroke(Neon.text.opacity(0.25), lineWidth: 1))
+            .themedFrame(9, fill: Neon.text.opacity(0.07), stroke: Neon.text.opacity(0.25), glass: .inner)
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
@@ -1422,8 +1506,9 @@ private struct MenuButton: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
                 .foregroundStyle(prominent ? Neon.onAccent : color)
-                .background(Chamfer(cut: 10).fill(prominent ? Neon.cyan : color.opacity(destructive ? 0.1 : 0.07)))
-                .overlay(Chamfer(cut: 10).stroke(prominent ? .clear : color.opacity(destructive ? 0.6 : 0.25), lineWidth: 1))
+                .themedFrame(10, fill: prominent ? Neon.cyan : color.opacity(destructive ? 0.1 : 0.07),
+                             stroke: prominent ? .clear : color.opacity(destructive ? 0.6 : 0.25),
+                             glass: prominent ? .accent(Neon.cyan) : .inner)
                 .themedShadow(prominent ? Neon.cyan.opacity(0.6) : .clear, radius: 10)
         }
         .buttonStyle(.plain)
@@ -1466,8 +1551,9 @@ private struct NeonSegments: View {
                             .padding(.horizontal, 4)
                             .foregroundStyle(selected ? Neon.onAccent : Neon.text)
                             .frame(maxWidth: .infinity, minHeight: 36)
-                            .background(Chamfer(cut: 7).fill(selected ? Neon.cyan : Neon.text.opacity(0.06)))
-                            .overlay(Chamfer(cut: 7).stroke(Neon.cyan.opacity(selected ? 0 : 0.35), lineWidth: 1))
+                            .themedFrame(7, fill: selected ? Neon.cyan : Neon.text.opacity(0.06),
+                                         stroke: Neon.cyan.opacity(selected ? 0 : 0.35),
+                                         glass: selected ? .accent(Neon.cyan) : .inner)
                             .themedShadow(selected ? Neon.cyan.opacity(0.6) : .clear, radius: 6)
                     }
                     .buttonStyle(.plain)

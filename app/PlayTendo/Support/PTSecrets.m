@@ -15,6 +15,12 @@
 #ifndef PTScreenScraperDevPassword_LENGTH
 #define PTScreenScraperDevPassword_LENGTH 0
 #endif
+#ifndef PTReportURL_LENGTH
+#define PTReportURL_LENGTH 0
+#endif
+#ifndef PTReportToken_LENGTH
+#define PTReportToken_LENGTH 0
+#endif
 
 /// Reconstitue une clé : octet `index` du mélange, démasqué, remis à sa place `order[index]`. Lus à travers des
 /// pointeurs « volatile » : le compilateur ne peut pas calculer la clé d'avance et l'écrire en clair dans l'app.
@@ -51,4 +57,16 @@ NSString *_Nullable PTScreenScraperDevID(void) { return nil; }
 PT_SECRET(PTScreenScraperDevPassword, PTScreenScraperDevPassword)
 #else
 NSString *_Nullable PTScreenScraperDevPassword(void) { return nil; }
+#endif
+
+#if PTReportURL_LENGTH > 0
+PT_SECRET(PTReportURL, PTReportURL)
+#else
+NSString *_Nullable PTReportURL(void) { return nil; }
+#endif
+
+#if PTReportToken_LENGTH > 0
+PT_SECRET(PTReportToken, PTReportToken)
+#else
+NSString *_Nullable PTReportToken(void) { return nil; }
 #endif

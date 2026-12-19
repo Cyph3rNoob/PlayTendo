@@ -4,20 +4,34 @@ import SwiftUI
 /// Thème de l'interface (Réglages › Apparence), appliqué tout de suite : Néon (cyberpunk, d'origine), Rétro 8-bit (gris
 /// des consoles des années 80-90, rouge et bleu marine, coins carrés, police pixel), Minimal sombre (bleu nuit avec
 /// des vagues de lumière immobiles, texte blanc, un accent bleu, coins arrondis) ou Pixel Art (coucher de soleil en
-/// pixels immobile, accent jaune, coins en escalier, police pixel). L'image des jeux, leurs boutons tactiles et
-/// l'animation de démarrage ne changent pas.
+/// pixels immobile, accent jaune, coins en escalier, police pixel) ou Liquid Glass (verre d'Apple sur un fond coloré
+/// immobile, clair ou sombre comme l'appareil, coins très arrondis, police du système ; vrai verre à partir d'iOS 26 et
+/// macOS 26, flou du système avant). L'image des jeux, leurs boutons tactiles et l'animation de démarrage ne changent
+/// pas. Rien n'est animé en continu, et aucun verre n'est posé sur un jeu en marche (seulement sur le menu pause, jeu
+/// arrêté) : ni batterie ni images par seconde en moins.
 enum AppTheme: String, CaseIterable, Identifiable, Sendable {
     case neon
     case retro
     case minimal
     case pixel
+    case glass
 
     var id: String { rawValue }
 
     static let key = "theme"
 
     static var current: AppTheme {
-        AppTheme(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .neon
+        AppTheme(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .glass
+    }
+
+    /// Thème par défaut (choix du 2026-12-18, version 1.2) : Liquid Glass pour un nouveau joueur ; quelqu'un qui
+    /// avait déjà l'app (présentation déjà vue) garde Néon s'il n'avait jamais choisi de thème, son app ne change pas
+    /// d'apparence par surprise. Appelé au lancement, avant le premier écran.
+    static func prepareDefault() {
+        let defaults = UserDefaults.standard
+        guard defaults.string(forKey: key) == nil else { return }
+        let hadTheApp = defaults.integer(forKey: WelcomeView.seenKey) > 0
+        defaults.set(hadTheApp ? AppTheme.neon.rawValue : AppTheme.glass.rawValue, forKey: key)
     }
 
     var label: String {
@@ -26,16 +40,25 @@ enum AppTheme: String, CaseIterable, Identifiable, Sendable {
         case .retro: tr("Rétro 8-bit")
         case .minimal: tr("Minimal sombre")
         case .pixel: tr("Pixel Art")
+        case .glass: tr("Liquid Glass")
         }
     }
 
-    var colorScheme: ColorScheme { self == .retro ? .light : .dark }
+    /// Clair (Rétro), sombre (Néon, Minimal, Pixel Art) ou celui de l'appareil (Liquid Glass : nil).
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .retro: .light
+        case .glass: nil
+        default: .dark
+        }
+    }
 
     /// Thèmes aux ombres nettes décalées et à la police pixel (Rétro, Pixel Art).
     var isPixelated: Bool { self == .retro || self == .pixel }
 
     /// Couleur d'une console dans ce thème : néon telle quelle, plus sombre et franche en Rétro, adoucie en Minimal,
-    /// vive et un peu plus franche en Pixel Art.
+    /// vive et un peu plus franche en Pixel Art ; Liquid Glass : vive en sombre, plus foncée en clair (lisible sur le
+    /// verre clair).
     func consoleColor(_ neon: Color) -> Color {
         guard self != .neon else { return neon }
         var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
@@ -48,6 +71,9 @@ enum AppTheme: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .retro: return Color(hue: hue, saturation: min(1, saturation * 1.1 + 0.15), brightness: brightness * 0.62)
         case .pixel: return Color(hue: hue, saturation: min(1, saturation * 1.1 + 0.1), brightness: max(0.9, brightness))
+        case .glass:
+            return Neon.adaptive(Color(hue: hue, saturation: min(1, saturation * 0.9 + 0.25), brightness: brightness * 0.68),
+                                 Color(hue: hue, saturation: saturation * 0.8, brightness: max(0.88, brightness)))
         default: return Color(hue: hue, saturation: saturation * 0.5, brightness: min(0.82, brightness))
         }
     }
@@ -55,15 +81,30 @@ enum AppTheme: String, CaseIterable, Identifiable, Sendable {
 
 /// Couleurs et polices du thème choisi (les noms viennent du thème Néon d'origine : `cyan` est la couleur principale,
 /// `magenta` la seconde). Pixel Art : couleurs de la palette PICO-8 (jaune #FFEC27, orange #FFA300, rose #FF77A8,
-/// blanc #FFF1E8) sur le violet du ciel.
+/// blanc #FFF1E8) sur le violet du ciel. Liquid Glass : couleurs qui suivent le mode clair ou sombre de l'appareil.
 enum Neon {
-    private static func pick(_ neon: Color, _ retro: Color, _ minimal: Color, _ pixel: Color) -> Color {
+    private static func pick(_ neon: Color, _ retro: Color, _ minimal: Color, _ pixel: Color, _ glass: Color) -> Color {
         switch AppTheme.current {
         case .neon: neon
         case .retro: retro
         case .minimal: minimal
         case .pixel: pixel
+        case .glass: glass
         }
+    }
+
+    /// Couleur qui change avec le mode clair ou sombre de l'appareil (relue par le système à chaque changement).
+    static func adaptive(_ light: Color, _ dark: Color) -> Color {
+#if os(iOS)
+        Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(dark) : UIColor(light) })
+#else
+        Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(dark) : NSColor(light) })
+#endif
+    }
+
+    /// Liquid Glass : clair, puis sombre.
+    private static func glass(_ light: (Double, Double, Double), _ dark: (Double, Double, Double)) -> Color {
+        adaptive(rgb(light.0, light.1, light.2), rgb(dark.0, dark.1, dark.2))
     }
 
     private static func rgb(_ red: Double, _ green: Double, _ blue: Double) -> Color {
@@ -71,25 +112,54 @@ enum Neon {
     }
 
     static var background: Color {
-        pick(rgb(0.016, 0.016, 0.047), rgb(0.78, 0.78, 0.75), rgb(0.039, 0.051, 0.082), rgb(0.165, 0.078, 0.275))
+        pick(rgb(0.016, 0.016, 0.047), rgb(0.78, 0.78, 0.75), rgb(0.039, 0.051, 0.082), rgb(0.165, 0.078, 0.275),
+             glass((0.93, 0.94, 0.98), (0.035, 0.04, 0.10)))
     }
-    static var cyan: Color { pick(rgb(0.0, 0.94, 1.0), rgb(0.10, 0.18, 0.52), rgb(0.04, 0.52, 1.0), rgb(1.0, 0.925, 0.153)) }
-    static var magenta: Color { pick(rgb(1.0, 0.17, 0.84), rgb(0.80, 0.08, 0.12), rgb(0.40, 0.70, 1.0), rgb(1.0, 0.64, 0.0)) }
-    static var violet: Color { pick(rgb(0.54, 0.30, 1.0), rgb(0.40, 0.20, 0.55), rgb(0.55, 0.62, 1.0), rgb(1.0, 0.47, 0.66)) }
-    static var text: Color { pick(rgb(0.90, 0.95, 1.0), rgb(0.08, 0.08, 0.10), rgb(0.96, 0.96, 0.97), rgb(1.0, 0.945, 0.91)) }
-    static var dim: Color { pick(rgb(0.50, 0.56, 0.68), rgb(0.30, 0.30, 0.32), rgb(0.56, 0.56, 0.60), rgb(0.66, 0.60, 0.76)) }
-    static var panel: Color { pick(rgb(0.05, 0.06, 0.13), rgb(0.90, 0.90, 0.87), rgb(0.10, 0.115, 0.16), rgb(0.11, 0.07, 0.20)) }
+    static var cyan: Color {
+        pick(rgb(0.0, 0.94, 1.0), rgb(0.10, 0.18, 0.52), rgb(0.04, 0.52, 1.0), rgb(1.0, 0.925, 0.153),
+             glass((0.0, 0.45, 0.98), (0.40, 0.80, 1.0)))
+    }
+    static var magenta: Color {
+        pick(rgb(1.0, 0.17, 0.84), rgb(0.80, 0.08, 0.12), rgb(0.40, 0.70, 1.0), rgb(1.0, 0.64, 0.0),
+             glass((0.84, 0.16, 0.55), (1.0, 0.50, 0.82)))
+    }
+    static var violet: Color {
+        pick(rgb(0.54, 0.30, 1.0), rgb(0.40, 0.20, 0.55), rgb(0.55, 0.62, 1.0), rgb(1.0, 0.47, 0.66),
+             glass((0.40, 0.30, 0.88), (0.68, 0.60, 1.0)))
+    }
+    static var text: Color {
+        pick(rgb(0.90, 0.95, 1.0), rgb(0.08, 0.08, 0.10), rgb(0.96, 0.96, 0.97), rgb(1.0, 0.945, 0.91),
+             glass((0.06, 0.07, 0.11), (0.97, 0.97, 0.99)))
+    }
+    static var dim: Color {
+        pick(rgb(0.50, 0.56, 0.68), rgb(0.30, 0.30, 0.32), rgb(0.56, 0.56, 0.60), rgb(0.66, 0.60, 0.76),
+             glass((0.36, 0.38, 0.45), (0.66, 0.68, 0.76)))
+    }
+    static var panel: Color {
+        pick(rgb(0.05, 0.06, 0.13), rgb(0.90, 0.90, 0.87), rgb(0.10, 0.115, 0.16), rgb(0.11, 0.07, 0.20),
+             glass((0.97, 0.97, 0.99), (0.11, 0.12, 0.20)))
+    }
     /// Texte posé sur la couleur principale (bouton « Reprendre », pastille choisie).
-    static var onAccent: Color { pick(.black, .white, .white, rgb(0.11, 0.17, 0.33)) }
+    static var onAccent: Color { pick(.black, .white, .white, rgb(0.11, 0.17, 0.33), .white) }
     /// Texte posé sur la couleur d'une console (étiquettes « N64 »…).
-    static var onConsole: Color { pick(.black, .white, .black, .black) }
+    static var onConsole: Color { pick(.black, .white, .black, .black, adaptive(.white, .black)) }
     /// Fond sous les jaquettes.
-    static var coverBase: Color { pick(.black, rgb(0.16, 0.16, 0.18), .black, rgb(0.08, 0.05, 0.13)) }
+    static var coverBase: Color {
+        pick(.black, rgb(0.16, 0.16, 0.18), .black, rgb(0.08, 0.05, 0.13), glass((0.84, 0.86, 0.92), (0.02, 0.02, 0.06)))
+    }
     /// Couleur des listes et boutons du système (Réglages, À propos).
-    static var tint: Color { pick(rgb(1.0, 0.36, 0.40), rgb(0.80, 0.08, 0.12), rgb(0.04, 0.52, 1.0), rgb(1.0, 0.925, 0.153)) }
+    static var tint: Color {
+        pick(rgb(1.0, 0.36, 0.40), rgb(0.80, 0.08, 0.12), rgb(0.04, 0.52, 1.0), rgb(1.0, 0.925, 0.153),
+             glass((0.0, 0.45, 0.98), (0.40, 0.80, 1.0)))
+    }
 
     static func mono(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
-        .system(size: size, weight: weight, design: AppTheme.current == .minimal ? .rounded : .monospaced)
+        let design: Font.Design = switch AppTheme.current {
+        case .minimal: .rounded
+        case .glass: .default
+        default: .monospaced
+        }
+        return .system(size: size, weight: weight, design: design)
     }
 }
 
@@ -136,7 +206,8 @@ extension Font {
     }
 
     /// Police des titres et boutons du thème : Orbitron (Néon), Press Start 2P (Rétro, police pixel libre OFL, plus
-    /// petite car très large, Rétro et Pixel Art) ou police du système arrondie (Minimal).
+    /// petite car très large, Rétro et Pixel Art), police du système arrondie (Minimal) ou police du système (Liquid
+    /// Glass, comme les apps d'Apple).
     static func display(_ size: CGFloat, weight: CGFloat = 700) -> Font {
         switch AppTheme.current {
         case .neon:
@@ -146,6 +217,8 @@ extension Font {
         case .minimal:
             .system(size: size * 0.95, weight: weight >= 850 ? .heavy : weight >= 750 ? .bold : weight >= 600 ? .semibold : .medium,
                     design: .rounded)
+        case .glass:
+            .system(size: size * 0.95, weight: weight >= 850 ? .heavy : weight >= 750 ? .bold : weight >= 600 ? .semibold : .medium)
         }
     }
 }
@@ -158,7 +231,8 @@ private func orbitronFont(_ size: CGFloat, weight: CGFloat) -> CTFont {
 }
 
 extension View {
-    /// Halo lumineux autour d'un élément (Néon) ; ombre portée nette (Rétro, Pixel Art) ; rien sur le fond du Minimal.
+    /// Halo lumineux autour d'un élément (Néon) ; ombre portée nette (Rétro, Pixel Art) ; rien sur le fond du Minimal
+    /// ni en Liquid Glass (le verre a sa propre ombre).
     func neonGlow(_ color: Color, radius: CGFloat = 8) -> some View {
         let theme = AppTheme.current
         return shadow(color: theme == .neon ? color.opacity(0.75) : Self.plainShadow(theme, visible: color != .clear),
@@ -182,7 +256,8 @@ extension View {
 }
 
 /// Forme des cadres et boutons : coins coupés en biais, haut gauche et bas droit (Néon), carrés (Rétro), arrondis
-/// (Minimal, rayon `cut`) ou en escalier de deux marches (Pixel Art).
+/// (Minimal, rayon `cut`), en escalier de deux marches (Pixel Art) ou très arrondis (Liquid Glass : pastilles et
+/// boutons en gélule ou en rond, grands cadres au rayon des fenêtres d'iOS 26, 28 points au plus).
 struct Chamfer: InsettableShape {
     var cut: CGFloat = 14
     var inset: CGFloat = 0
@@ -191,6 +266,9 @@ struct Chamfer: InsettableShape {
         let r = rect.insetBy(dx: inset, dy: inset)
         let c = max(0, min(cut - inset, r.width / 3, r.height / 3))
         switch AppTheme.current {
+        case .glass:
+            let radius = max(0, min(cut * 2.1 - inset, 28 - inset, min(r.width, r.height) / 2))
+            return Path(roundedRect: r, cornerRadius: radius, style: .continuous)
         case .retro: return Path(r)
         case .minimal: return Path(roundedRect: r, cornerRadius: c, style: .continuous)
         case .pixel: return c < 3 ? Path(r) : Self.staircase(r, step: (c / 3).rounded(.down))
@@ -231,9 +309,9 @@ struct Chamfer: InsettableShape {
 
 /// Fond de l'app selon le thème. Néon : nuit violette, halos cyan et magenta, grille en perspective et lignes de
 /// balayage. Rétro : gris clair à motif de pixels. Minimal : bleu nuit, vagues de lumière en bas. Pixel Art : coucher
-/// de soleil en pixels.
+/// de soleil en pixels. Liquid Glass : grandes taches de couleur fondues, immobiles, que le verre réfracte.
 struct CyberBackground: View {
-    @AppStorage(AppTheme.key) private var theme = AppTheme.neon
+    @AppStorage(AppTheme.key) private var theme = AppTheme.glass
 
     var body: some View {
         ZStack {
@@ -256,6 +334,8 @@ struct CyberBackground: View {
                 LightWaves()
             case .pixel:
                 PixelSunset()
+            case .glass:
+                GlassBackdrop()
             }
         }
         .ignoresSafeArea()
@@ -450,6 +530,135 @@ private struct Scanlines: View {
     }
 }
 
+/// Fond du thème Liquid Glass : neuf taches de couleur fondues (dégradé maillé), en sombre bleu nuit, violet, sarcelle
+/// et braise, en clair des pastels. Immobile : dessiné une fois (redessiné seulement si la taille ou le mode change).
+/// macOS 14 : quatre halos à la place (le dégradé maillé demande macOS 15).
+private struct GlassBackdrop: View {
+    @Environment(\.colorScheme) private var scheme
+
+    private static func hex(_ value: Int) -> Color {
+        Color(red: Double(value >> 16 & 0xFF) / 255, green: Double(value >> 8 & 0xFF) / 255, blue: Double(value & 0xFF) / 255)
+    }
+
+    private static let dark = [0x1B2366, 0x3A1C78, 0x0B5F8F,
+                               0x5E1F6E, 0x111538, 0x16708A,
+                               0x0A0E2C, 0x7A2860, 0xB4583A].map(hex)
+    private static let light = [0xC4D4FF, 0xE4D2FF, 0xB8E8F6,
+                                0xFFD3E6, 0xF3F5FF, 0xC4F0E2,
+                                0xD6E0FF, 0xFFDFC8, 0xF8CDE0].map(hex)
+
+    var body: some View {
+        Self.backdrop(scheme == .dark ? Self.dark : Self.light)
+    }
+
+    /// Choix du dessin hors du constructeur de vues (son test de version n'est pas sûr sur un système plus ancien).
+    private static func backdrop(_ colors: [Color]) -> AnyView {
+        if #available(iOS 18.0, macOS 15.0, *) {
+            return AnyView(MeshGradient(width: 3, height: 3,
+                                        points: [[0, 0], [0.5, 0], [1, 0],
+                                                 [0, 0.45], [0.42, 0.55], [1, 0.4],
+                                                 [0, 1], [0.6, 1], [1, 1]],
+                                        colors: colors))
+        }
+        return AnyView(ZStack {
+            colors[4]
+            RadialGradient(colors: [colors[0], .clear], center: .topLeading, startRadius: 0, endRadius: 520)
+            RadialGradient(colors: [colors[2], .clear], center: .topTrailing, startRadius: 0, endRadius: 480)
+            RadialGradient(colors: [colors[3], .clear], center: .leading, startRadius: 0, endRadius: 420)
+            RadialGradient(colors: [colors[8], .clear], center: .bottomTrailing, startRadius: 0, endRadius: 520)
+        })
+    }
+}
+
+extension View {
+    /// Verre Liquid Glass d'Apple dans `shape` (iOS 26, macOS 26) : teinté de `tint`, qui réagit au toucher si
+    /// `interactive`. Avant : flou du système, voile de la teinte, liseré clair et ombre douce. Jamais sur un jeu en marche.
+    @ViewBuilder
+    func liquidGlass(_ shape: some Shape, tint: Color? = nil, interactive: Bool = false) -> some View {
+        if #available(iOS 26.0, macOS 26.0, *) {
+            glassEffect(.regular.tint(tint).interactive(interactive), in: shape)
+        } else {
+            background {
+                ZStack {
+                    shape.fill(.ultraThinMaterial)
+                    if let tint { shape.fill(tint.opacity(0.55)) }
+                }
+            }
+            .overlay(shape.stroke(LinearGradient(colors: [.white.opacity(0.5), .white.opacity(0.06)],
+                                                 startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8))
+            .shadow(color: .black.opacity(0.16), radius: 8, y: 3)
+        }
+    }
+
+    /// Cadre du thème : couleur `fill` et liseré `stroke` dans la forme du thème, ou en Liquid Glass le rôle `glass`.
+    func themedFrame(_ cut: CGFloat, fill: some ShapeStyle, stroke: some ShapeStyle, lineWidth: CGFloat = 1,
+                     glass: GlassRole) -> some View {
+        modifier(ThemedFrame(cut: cut, fill: AnyShapeStyle(fill), stroke: AnyShapeStyle(stroke), lineWidth: lineWidth,
+                             role: glass))
+    }
+}
+
+/// Rôle d'un cadre dans le thème Liquid Glass. Le verre ne se pose pas sur du verre : dans un panneau de verre (menu
+/// pause), les boutons prennent un voile léger (`inner`) ou la couleur pleine (`accent`).
+enum GlassRole {
+    /// Grand cadre de verre, immobile (menu pause, messages, fenêtre des nouveautés).
+    case panel
+    /// Bouton ou champ posé sur le fond : verre qui réagit au toucher.
+    case control
+    /// Bouton principal ou choix allumé : verre teinté qui réagit au toucher.
+    case tinted(Color)
+    /// Bouton dans un panneau de verre : voile léger.
+    case inner
+    /// Bouton principal dans un panneau de verre : couleur pleine.
+    case accent(Color)
+    /// Pas de verre : le cadre des autres thèmes (messages pendant une partie).
+    case solid
+}
+
+private struct ThemedFrame: ViewModifier {
+    let cut: CGFloat
+    let fill: AnyShapeStyle
+    let stroke: AnyShapeStyle
+    let lineWidth: CGFloat
+    let role: GlassRole
+
+    func body(content: Content) -> some View {
+        let shape = Chamfer(cut: cut)
+        if AppTheme.current == .glass {
+            switch role {
+            case .panel: content.liquidGlass(shape)
+            case .control: content.liquidGlass(shape, interactive: true)
+            case .tinted(let color): content.liquidGlass(shape, tint: color, interactive: true)
+            case .inner: content.background(shape.fill(Neon.text.opacity(0.08)))
+            case .accent(let color): content.background(shape.fill(color))
+            case .solid: content.background(shape.fill(fill)).overlay(shape.stroke(stroke, lineWidth: lineWidth))
+            }
+        } else {
+            content.background(shape.fill(fill)).overlay(shape.stroke(stroke, lineWidth: lineWidth))
+        }
+    }
+}
+
+/// Groupe de verres voisins (pastilles des consoles, boutons du haut) : en Liquid Glass sur iOS 26, ils partagent le
+/// même rendu (moins de travail pour la carte graphique) et se fondent l'un dans l'autre quand ils se touchent
+/// presque ; sinon le contenu tel quel.
+struct GlassGroup<Content: View>: View {
+    var spacing: CGFloat?
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        if AppTheme.current == .glass {
+            if #available(iOS 26.0, macOS 26.0, *) {
+                GlassEffectContainer(spacing: spacing) { content }
+            } else {
+                content
+            }
+        } else {
+            content
+        }
+    }
+}
+
 /// Étiquette de console (« N64 ») aux couleurs néon.
 struct SystemBadge: View {
     let system: GameSystem
@@ -479,8 +688,7 @@ struct NeonIconButton: View {
                 .font(.system(size: 16, weight: .bold))
                 .foregroundStyle(color)
                 .frame(width: 42, height: 42)
-                .background(Chamfer(cut: 10).fill(color.opacity(0.08)))
-                .overlay(Chamfer(cut: 10).stroke(color.opacity(0.7), lineWidth: 1))
+                .themedFrame(10, fill: color.opacity(0.08), stroke: color.opacity(0.7), glass: .control)
                 .neonGlow(color, radius: 6)
         }
         .buttonStyle(.plain)
@@ -514,9 +722,10 @@ struct NeonSectionTitle: View {
     }
 }
 
-/// Message temporaire en bas de l'écran.
+/// Message temporaire en bas de l'écran (pendant une partie : `inGame`, jamais en verre).
 struct ToastView: View {
     let text: String
+    var inGame = false
 
     var body: some View {
         Text(text)
@@ -524,8 +733,7 @@ struct ToastView: View {
             .foregroundStyle(Neon.text)
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background(Chamfer(cut: 8).fill(Neon.panel.opacity(0.95)))
-            .overlay(Chamfer(cut: 8).stroke(Neon.cyan.opacity(0.7), lineWidth: 1))
+            .themedFrame(8, fill: Neon.panel.opacity(0.95), stroke: Neon.cyan.opacity(0.7), glass: inGame ? .solid : .panel)
             .neonGlow(Neon.cyan, radius: 6)
             .transition(.move(edge: .bottom).combined(with: .opacity))
     }

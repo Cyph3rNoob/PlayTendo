@@ -6,7 +6,9 @@ aléatoires), avec un masque et un ordre différents à chaque compilation. PTSe
 Sans fichier, l'en-tête dit « pas de clé » et l'app n'interroge pas le service.
   secrets/steamgriddb.key            → SteamGridDB (jaquettes de secours)
   secrets/screenscraper_devid        → ScreenScraper, identifiant développeur (boîtes 3D)
-  secrets/screenscraper_devpassword  → ScreenScraper, mot de passe développeur"""
+  secrets/screenscraper_devpassword  → ScreenScraper, mot de passe développeur
+  secrets/rapport_url                → adresse du relais des rapports de problème (relais/worker.js)
+  secrets/rapport_token              → jeton commun avec ce relais (en-tête X-PlayTendo)"""
 import os
 import secrets
 import sys
@@ -20,6 +22,8 @@ KEYS = [
     ("steamgriddb.key", "PTSteamGridDB", "SteamGridDB"),
     ("screenscraper_devid", "PTScreenScraperDevID", "ScreenScraper (identifiant)"),
     ("screenscraper_devpassword", "PTScreenScraperDevPassword", "ScreenScraper (mot de passe)"),
+    ("rapport_url", "PTReportURL", "Relais des rapports (adresse)"),
+    ("rapport_token", "PTReportToken", "Relais des rapports (jeton)"),
 ]
 
 

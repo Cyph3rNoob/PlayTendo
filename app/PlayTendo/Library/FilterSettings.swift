@@ -1,40 +1,38 @@
 import Foundation
 
-/// Consoles 2D (NES, Super Nintendo, Game Boy, Game Boy Color, Game Boy Advance) : filtre de l'image, fait par l'écran
-/// de jeu de PlayTendo (Shaders.metal, gameFragment), gardé pour chaque console. Menu pause › IMAGE › FILTRE.
+/// Filtre de l'image, un seul choix par console (menu pause › IMAGE › « Filtre : … ») : pixels nets ou image lissée
+/// (consoles 2D : NES, Super Nintendo, Game Boy, Game Boy Color, Game Boy Advance ; Shaders.metal, gameFragment), ou un
+/// shader slang (`ShaderLibrary`, toutes les consoles dessinées par PlayTendo). Rangé dans deux clés : `filtre.<console>`
+/// (0 net, 1 lissé) et `shader.<console>` (identifiant du shader ; vide = pas de shader, c'est alors le filtre qui compte).
+/// Depuis la 1.2, les anciens filtres CRT et LCD maison sont remplacés par les shaders du même nom (`migrate`).
 enum FilterSettings {
     enum Filter: Int, CaseIterable, Identifiable {
-        /// Pixels nets (« sharp bilinear »), comme avant ce réglage.
+        /// Pixels nets (« sharp bilinear »).
         case sharp = 0
         /// Image lissée (agrandissement bilinéaire).
         case smooth
-        /// Lignes d'un écran cathodique (consoles de salon) ou grille d'un écran LCD (consoles portables).
-        case screen
 
         var id: Int { rawValue }
     }
 
     static let systems: Set<GameSystem> = [.nes, .snes, .gb, .gbc, .gba]
 
-    /// Consoles portables : écran LCD ; de salon : écran cathodique (CRT).
-    private static func isHandheld(_ system: GameSystem) -> Bool { [.gb, .gbc, .gba].contains(system) }
-
     static func key(for system: GameSystem) -> String { "filtre.\(system.rawValue)" }
 
-    static func label(_ filter: Filter, system: GameSystem) -> String {
-        switch filter {
-        case .sharp: tr("Net")
-        case .smooth: tr("Lissé")
-        case .screen: isHandheld(system) ? "LCD" : "CRT"
-        }
-    }
+    /// Choix de la liste « Filtre » : `sharpTag` (Net, ou Aucun pour une console 3D), `smoothTag` (Lissé), sinon
+    /// l'identifiant d'un shader.
+    static let sharpTag = "#net"
+    static let smoothTag = "#lisse"
 
-    /// Mode du shader : 0 net, 1 lissé, 2 lignes CRT, 3 grille LCD.
-    static func shaderMode(_ filter: Filter, system: GameSystem) -> Int {
-        switch filter {
-        case .sharp: 0
-        case .smooth: 1
-        case .screen: isHandheld(system) ? 3 : 2
-        }
+    /// Ancien filtre « écran » (valeur 2, jusqu'à la 1.1 : lignes CRT pour les consoles de salon, grille LCD pour les
+    /// portables) : remplacé une fois par le shader CRT ou LCD de PlayTendo, sans écraser un shader déjà choisi.
+    static func migrate(_ system: GameSystem, defaults: UserDefaults = .standard) {
+        let filterKey = key(for: system)
+        guard defaults.integer(forKey: filterKey) == 2 else { return }
+        defaults.set(Filter.sharp.rawValue, forKey: filterKey)
+        let shaderKey = ShaderLibrary.key(for: system)
+        guard (defaults.string(forKey: shaderKey) ?? "").isEmpty else { return }
+        let handheld: Set<GameSystem> = [.gb, .gbc, .gba]
+        defaults.set(handheld.contains(system) ? ShaderLibrary.lcdID : ShaderLibrary.crtID, forKey: shaderKey)
     }
 }

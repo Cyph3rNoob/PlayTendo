@@ -46,7 +46,7 @@ struct LibraryView: View {
     /// Langue changée dans les Réglages : le contenu de la bibliothèque est refait aussitôt dans la nouvelle langue.
     @AppStorage(AppLanguage.key) private var language = AppLanguage.automatic
     /// Thème changé dans les Réglages : même chose.
-    @AppStorage(AppTheme.key) private var theme = AppTheme.neon
+    @AppStorage(AppTheme.key) private var theme = AppTheme.glass
 #if os(macOS)
     /// Présentation pas encore vue : un jeu ouvert depuis le Finder est seulement ajouté (elle le cacherait).
     @AppStorage(WelcomeView.seenKey) private var welcomeSeen = 0
@@ -364,12 +364,16 @@ struct LibraryView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Spacer(minLength: 8)
-            NeonIconButton(systemName: "info", color: Neon.violet) { showingAbout = true }
-                .accessibilityLabel(tr("À propos"))
-            NeonIconButton(systemName: "gearshape.fill", color: Neon.magenta) { showingSettings = true }
-                .accessibilityLabel(tr("Réglages"))
-            NeonIconButton(systemName: "plus") { addGames() }
-                .accessibilityLabel(tr("Ajouter des jeux"))
+            GlassGroup(spacing: 6) {
+                HStack(spacing: 10) {
+                    NeonIconButton(systemName: "info", color: Neon.violet) { showingAbout = true }
+                        .accessibilityLabel(tr("À propos"))
+                    NeonIconButton(systemName: "gearshape.fill", color: Neon.magenta) { showingSettings = true }
+                        .accessibilityLabel(tr("Réglages"))
+                    NeonIconButton(systemName: "plus") { addGames() }
+                        .accessibilityLabel(tr("Ajouter des jeux"))
+                }
+            }
         }
         .padding(.top, 8)
     }
@@ -398,9 +402,10 @@ struct LibraryView: View {
         }
         .padding(.horizontal, 14)
         .frame(height: 44)
-        .background(Chamfer(cut: 10).fill(Neon.text.opacity(0.05)))
-        .overlay(Chamfer(cut: 10).stroke(LinearGradient(colors: [Neon.cyan.opacity(0.8), Neon.magenta.opacity(0.5)],
-                                                         startPoint: .leading, endPoint: .trailing), lineWidth: 1))
+        .themedFrame(10, fill: Neon.text.opacity(0.05),
+                     stroke: LinearGradient(colors: [Neon.cyan.opacity(0.8), Neon.magenta.opacity(0.5)],
+                                            startPoint: .leading, endPoint: .trailing),
+                     glass: .panel)
     }
 
     private var sort: LibrarySort { LibrarySort(rawValue: sortRaw) ?? .name }
@@ -419,8 +424,7 @@ struct LibraryView: View {
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(Neon.cyan)
                 .frame(width: 44, height: 44)
-                .background(Chamfer(cut: 10).fill(Neon.text.opacity(0.05)))
-                .overlay(Chamfer(cut: 10).stroke(Neon.cyan.opacity(0.6), lineWidth: 1))
+                .themedFrame(10, fill: Neon.text.opacity(0.05), stroke: Neon.cyan.opacity(0.6), glass: .control)
         }
         .menuIndicator(.hidden)
         .buttonStyle(.plain)
@@ -438,6 +442,7 @@ struct LibraryView: View {
 
     private var filterChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
+            GlassGroup(spacing: 4) {
             HStack(spacing: 8) {
                 FilterChip(label: tr("TOUT"), color: Neon.cyan, onColor: Neon.onAccent,
                            selected: filter == nil && !favoritesOnly) {
@@ -457,6 +462,7 @@ struct LibraryView: View {
                         favoritesOnly = false
                     }
                 }
+            }
             }
             .padding(.vertical, 8)
             .padding(.horizontal, Self.sideMargin + 2)
@@ -718,11 +724,12 @@ private struct FilterChip: View {
                         .opacity(0.8)
                 }
             }
-                .foregroundStyle(selected ? onColor : color)
+                // Liquid Glass : texte blanc sur le verre teinté de la pastille choisie.
+                .foregroundStyle(selected ? (AppTheme.current == .glass ? .white : onColor) : color)
                 .padding(.horizontal, 14)
                 .frame(height: 32)
-                .background(Chamfer(cut: 8).fill(selected ? color : color.opacity(0.08)))
-                .overlay(Chamfer(cut: 8).stroke(color.opacity(selected ? 0 : 0.55), lineWidth: 1))
+                .themedFrame(8, fill: selected ? color : color.opacity(0.08), stroke: color.opacity(selected ? 0 : 0.55),
+                             glass: selected ? .tinted(color) : .control)
                 .themedShadow(selected ? color.opacity(0.7) : .clear, radius: 8)
         }
         .buttonStyle(.plain)
@@ -916,7 +923,7 @@ private struct ContinueCard: View {
                     .font(.system(size: 13, weight: .black))
                     .foregroundStyle(Neon.onAccent)
                     .frame(width: 32, height: 32)
-                    .background(Chamfer(cut: 7).fill(Neon.cyan))
+                    .themedFrame(7, fill: Neon.cyan, stroke: Color.clear, glass: .tinted(Neon.cyan))
                     .neonGlow(Neon.cyan, radius: 6)
             }
             .padding(12)
@@ -924,7 +931,10 @@ private struct ContinueCard: View {
         .frame(width: 270, height: 152)
         .overlay(alignment: .topLeading) { SystemBadge(system: game.system, size: 9).padding(10) }
         .clipShape(Chamfer(cut: 14))
-        .overlay(Chamfer(cut: 14).stroke(LinearGradient(colors: [Neon.magenta, Neon.cyan.opacity(0.4)],
+        // Liquid Glass : liseré clair, comme le reflet d'un bord de verre.
+        .overlay(Chamfer(cut: 14).stroke(LinearGradient(colors: AppTheme.current == .glass
+                                                            ? [.white.opacity(0.6), .white.opacity(0.08)]
+                                                            : [Neon.magenta, Neon.cyan.opacity(0.4)],
                                                         startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.2))
         .themedShadow(Neon.magenta.opacity(0.3), radius: 12)
         .task(id: "\(game.key)#\(metadata.coverRevision(for: game))") { await load() }
@@ -993,7 +1003,7 @@ private struct EmptyLibraryView: View {
                     .foregroundStyle(Neon.onAccent)
                     .padding(.horizontal, 22)
                     .frame(height: 48)
-                    .background(Chamfer(cut: 12).fill(Neon.cyan))
+                    .themedFrame(12, fill: Neon.cyan, stroke: Color.clear, glass: .tinted(Neon.cyan))
                     .neonGlow(Neon.cyan, radius: 10)
             }
             .buttonStyle(.plain)
@@ -1064,8 +1074,7 @@ struct ImportProgressView: View {
                 .monospacedDigit()
         }
         .padding(14)
-        .background(Chamfer(cut: 10).fill(Neon.panel.opacity(0.95)))
-        .overlay(Chamfer(cut: 10).stroke(Neon.cyan.opacity(0.7), lineWidth: 1))
+        .themedFrame(10, fill: Neon.panel.opacity(0.95), stroke: Neon.cyan.opacity(0.7), glass: .panel)
         .neonGlow(Neon.cyan, radius: 6)
         .frame(maxWidth: 520)
         .padding(.horizontal, 16)

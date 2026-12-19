@@ -26,6 +26,17 @@ for kit in GoogleMobileAds UserMessagingPlatform; do
     exit 1
   fi
 done
+# Shaders slang (librashader) : bibliothèques statiques liées par le projet (iPhone et simulateur).
+for t in ios sim; do
+  if [ ! -f "$ROOT/libs/librashader/$t/librashader.a" ]; then
+    echo "!!! librashader ($t) absent : lance d'abord zsh scripts/build_librashader.sh"
+    exit 1
+  fi
+done
+if [ ! -d "$ROOT/cores/assets/Shaders/libretro" ]; then
+  echo "!!! Pack de shaders absent : lance d'abord python3 -I scripts/fetch_shaders.py"
+  exit 1
+fi
 # Réglages de compilation des kits pour une partie de l'xcframework (ios-arm64 ou ios-arm64_x86_64-simulator).
 ads_settings() {
   echo "FRAMEWORK_SEARCH_PATHS=\$(inherited) $GADS/GoogleMobileAds.xcframework/$1 $GADS/UserMessagingPlatform.xcframework/$1"
@@ -39,12 +50,12 @@ add_ads_keys() {
   /usr/libexec/PlistBuddy -c "Merge $ROOT/app/AppStore-Info.plist" "$1/Info.plist" > /dev/null
 }
 # Fichiers propres à la version App Store, posés dans l'app compilée ($1 = app, $2 = partie des xcframeworks) :
-# manifeste de confidentialité de l'app, textes des questions du système (en.lproj, fr.lproj), et les manifestes des
+# manifeste de confidentialité de l'app, textes des questions du système (en, fr, es, pt-BR, de, it .lproj), et les manifestes des
 # kits de Google (bibliothèques statiques : leur PrivacyInfo.xcprivacy n'entre pas seul dans l'app, il lui faut un
 # paquet de ressources, comme le fait le Swift Package Manager).
 add_appstore_resources() {
   cp "$ROOT/app/AppStore/PrivacyInfo.xcprivacy" "$1/"
-  for lang in en fr; do
+  for lang in en fr es pt-BR de it; do
     mkdir -p "$1/$lang.lproj"
     cp "$ROOT/app/AppStore/$lang.lproj/InfoPlist.strings" "$1/$lang.lproj/"
   done
@@ -105,7 +116,8 @@ fi
 # PlayTendo). Signature automatique par la clé API App Store Connect (secrets/AuthKey_<Key ID>.p8, secrets/asc_api.txt :
 # Key ID puis Issuer ID) : Apple crée lui-même le certificat de distribution et le profil. Tout ce que la version
 # App Store ajoute (Info.plist des pubs, manifestes de confidentialité, textes) est posé AVANT la signature.
-# Numéro de version : MARKETING_VERSION (1.0 par défaut) ; numéro de compilation = date et heure (unique à chaque envoi).
+# Numéro de version : celui du projet (MARKETING_VERSION de project.pbxproj, toutes les configurations identiques),
+# sinon MARKETING_VERSION=x.y devant la commande ; numéro de compilation = date et heure (unique à chaque envoi).
 if [ "${1:-}" = "envoi" ]; then
   TEAM="6M9B4PZKJ9"
   KEY_ID="$(sed -n 1p "$ROOT/secrets/asc_api.txt" 2>/dev/null)"; ISSUER="$(sed -n 2p "$ROOT/secrets/asc_api.txt" 2>/dev/null)"
@@ -127,7 +139,16 @@ if [ "${1:-}" = "envoi" ]; then
     -c "Add :PTAdMobBanner string $(cat "$ROOT/secrets/admob_banner")" \
     -c "Add :PTAdMobInterstitial string $(cat "$ROOT/secrets/admob_interstitial")" "$ENVOI/Info.plist"
   add_appstore_resources "$ENVOI/res" ios-arm64
-  VERSION="${MARKETING_VERSION:-1.0}"; NUMERO="$(date +%Y%m%d%H%M)"
+  if [ -z "${MARKETING_VERSION:-}" ]; then
+    VERSIONS="$(sed -n 's/^[[:space:]]*MARKETING_VERSION = \([0-9.]*\);/\1/p' "$ROOT/app/PlayTendo.xcodeproj/project.pbxproj" | sort -u)"
+    if [ -z "$VERSIONS" ] || [ "$(printf '%s\n' "$VERSIONS" | wc -l | tr -d ' ')" != "1" ]; then
+      echo "!!! Version du projet illisible ou différente selon les configurations : ${VERSIONS:-aucune}"
+      echo "    Relance avec MARKETING_VERSION=x.y devant la commande."
+      exit 1
+    fi
+  fi
+  VERSION="${MARKETING_VERSION:-$VERSIONS}"; NUMERO="$(date +%Y%m%d%H%M)"
+  echo ">>> Envoi de la version $VERSION (compilation $NUMERO)"
   AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
   echo ">>> Archive signée (version $VERSION, compilation $NUMERO)…"
   if ! xcodebuild -project "$ROOT/app/PlayTendo.xcodeproj" -scheme PlayTendo -configuration Release \

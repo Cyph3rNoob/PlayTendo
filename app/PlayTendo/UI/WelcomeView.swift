@@ -259,7 +259,7 @@ struct WelcomeView: View {
     private var yourWay: some View {
         WelcomeCard {
             WelcomeTitle(icon: "slider.horizontal.3", title: tr("À TA FAÇON"), color: LibraryView.favoriteColor)
-            WelcomeLine(icon: "paintpalette", text: tr("4 thèmes : Néon, Rétro 8-bit, Minimal sombre et Pixel Art (Réglages › Apparence)."))
+            WelcomeLine(icon: "paintpalette", text: tr("5 thèmes : Néon, Rétro 8-bit, Minimal sombre, Pixel Art et Liquid Glass (Réglages › Apparence)."))
 #if os(iOS)
             WelcomeLine(icon: "hand.draw",
                         text: tr("Les boutons à l'écran se déplacent et changent de taille comme tu veux (menu pause › Modifier les boutons)."))
@@ -354,7 +354,7 @@ struct WelcomeView: View {
                 .foregroundStyle(Neon.onAccent)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
-                .background(Chamfer(cut: 12).fill(color))
+                .themedFrame(12, fill: color, stroke: Color.clear, glass: .tinted(color))
                 .neonGlow(color, radius: 10)
         }
         .buttonStyle(.plain)

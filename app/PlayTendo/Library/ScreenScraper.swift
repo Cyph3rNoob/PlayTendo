@@ -236,6 +236,9 @@ enum ScreenScraper {
             case id, noms, medias, synopsis, dates, editeur, developpeur, joueurs, note, genres
         }
 
+        /// Langues gardées pour le résumé et les genres (celles de l'app).
+        static let languages: Set<String> = ["fr", "en", "es", "pt", "de", "it"]
+
         /// Chaque champ lu à part : un champ dans une forme inattendue est ignoré, la jaquette reste trouvée.
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: Keys.self)
@@ -251,15 +254,15 @@ enum ScreenScraper {
             genres = try? container.decodeIfPresent([Genre].self, forKey: .genres)
         }
 
-        /// Fiche du jeu : textes en français et en anglais, date de sortie de la région du jeu (sinon la plus ancienne).
+        /// Fiche du jeu : textes dans les langues de l'app, date de sortie de la région du jeu (sinon la plus ancienne).
         func details(regions: [String]) -> GameDetails {
             var texts: [String: String] = [:]
-            for item in synopsis ?? [] where ["fr", "en"].contains(item.langue ?? "") && !item.text.isEmpty {
+            for item in synopsis ?? [] where Self.languages.contains(item.langue ?? "") && !item.text.isEmpty {
                 texts[item.langue!] = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
             }
             var genreNames: [String: [String]] = [:]
             for genre in genres ?? [] {
-                for name in genre.noms ?? [] where ["fr", "en"].contains(name.langue ?? "") {
+                for name in genre.noms ?? [] where Self.languages.contains(name.langue ?? "") {
                     genreNames[name.langue!, default: []].append(name.text)
                 }
             }

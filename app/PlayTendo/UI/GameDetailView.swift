@@ -19,7 +19,12 @@ struct GameDetailView: View {
         let display = metadata.display(for: game)
         let info = metadata.details(for: game)
         ZStack(alignment: .topTrailing) {
-            Neon.background.ignoresSafeArea()
+            // Liquid Glass : le fond coloré du thème, que le verre de la fiche réfracte.
+            if AppTheme.current == .glass {
+                CyberBackground()
+            } else {
+                Neon.background.ignoresSafeArea()
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     hero(display)
@@ -136,7 +141,7 @@ struct GameDetailView: View {
                     .foregroundStyle(Neon.onAccent)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
-                    .background(Chamfer(cut: 12).fill(Neon.cyan))
+                    .themedFrame(12, fill: Neon.cyan, stroke: Color.clear, glass: .tinted(Neon.cyan))
                     .themedShadow(Neon.cyan.opacity(0.6), radius: 12)
             }
             .buttonStyle(.plain)
@@ -151,12 +156,12 @@ struct GameDetailView: View {
 
     // MARK: Infos ScreenScraper
 
-    private var language: String { AppLanguage.isEnglish ? "en" : "fr" }
+    private var language: String { AppLanguage.code }
 
     /// Année, joueurs, genre et note, en pastilles.
     private func highlights(_ info: GameDetails) -> some View {
         let year = info.released.map { String($0.prefix(4)) }
-        let genre = (info.genres[language] ?? info.genres.values.first)?.first
+        let genre = (info.genres[language] ?? info.genres["en"] ?? info.genres.values.first)?.first
         return VStack(spacing: 12) {
             HStack(spacing: 8) {
                 if let year { Chip(text: year, icon: "calendar") }
@@ -173,7 +178,7 @@ struct GameDetailView: View {
     }
 
     @ViewBuilder private func synopsis(_ info: GameDetails?) -> some View {
-        let text = info.flatMap { $0.synopsis[language] ?? $0.synopsis.values.first }
+        let text = info.flatMap { $0.synopsis[language] ?? $0.synopsis["en"] ?? $0.synopsis.values.first }
         VStack(alignment: .leading, spacing: 10) {
             NeonSectionTitle(text: tr("RÉSUMÉ"), color: game.system.neon)
             if let text {
@@ -253,8 +258,7 @@ struct GameDetailView: View {
                 }
             }
             .padding(.horizontal, 14)
-            .background(Chamfer(cut: 12).fill(Neon.panel.opacity(0.85)))
-            .overlay(Chamfer(cut: 12).stroke(game.system.neon.opacity(0.25), lineWidth: 1))
+            .themedFrame(12, fill: Neon.panel.opacity(0.85), stroke: game.system.neon.opacity(0.25), glass: .panel)
         }
     }
 
@@ -265,7 +269,7 @@ struct GameDetailView: View {
         parser.dateFormat = "yyyy-MM-dd"
         guard value.count == 10, let date = parser.date(from: value) else { return value }
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: AppLanguage.isEnglish ? "en_US" : "fr_FR")
+        formatter.locale = AppLanguage.locale
         formatter.dateStyle = .long
         return formatter.string(from: date)
     }
@@ -335,8 +339,7 @@ private struct Chip: View {
             .lineLimit(1)
             .padding(.horizontal, 11)
             .padding(.vertical, 7)
-            .background(Chamfer(cut: 7).fill(Neon.text.opacity(0.08)))
-            .overlay(Chamfer(cut: 7).stroke(Neon.text.opacity(0.18), lineWidth: 1))
+            .themedFrame(7, fill: Neon.text.opacity(0.08), stroke: Neon.text.opacity(0.18), glass: .inner)
     }
 }
 
@@ -378,8 +381,7 @@ private struct ActionButton: View {
                 .foregroundStyle(color)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
-                .background(Chamfer(cut: 9).fill(color.opacity(0.08)))
-                .overlay(Chamfer(cut: 9).stroke(color.opacity(0.4), lineWidth: 1))
+                .themedFrame(9, fill: color.opacity(0.08), stroke: color.opacity(0.4), glass: .control)
         }
         .buttonStyle(.plain)
     }
@@ -397,8 +399,7 @@ private struct MenuCloseButton: View {
                 .foregroundStyle(Neon.text)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 11)
-                .background(Chamfer(cut: 9).fill(Neon.text.opacity(0.06)))
-                .overlay(Chamfer(cut: 9).stroke(Neon.text.opacity(0.25), lineWidth: 1))
+                .themedFrame(9, fill: Neon.text.opacity(0.06), stroke: Neon.text.opacity(0.25), glass: .control)
         }
         .buttonStyle(.plain)
     }

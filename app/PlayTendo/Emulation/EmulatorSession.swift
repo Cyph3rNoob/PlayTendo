@@ -30,6 +30,10 @@ final class EmulatorSession: ObservableObject, @unchecked Sendable {
     @Published private(set) var aspectRatio: CGFloat = 4.0 / 3.0
     @Published private(set) var hasSaveState: Bool
     @Published private(set) var diskInfo: DiskInfo?
+    /// Un pack de textures HD correspond à ce jeu (menu pause › TEXTURES HD).
+    @Published private(set) var hasTexturePack = false
+    /// Textures HD voulues au lancement du jeu (PSP, 3DS : un changement attend le prochain lancement).
+    @Published private(set) var texturesAtLaunch = true
     @Published private(set) var isFastForwarding = false
     /// Vitesses de l'avance rapide et du retour en arrière (appui long sur leurs boutons du menu pause), gardées pour
     /// tous les jeux.
@@ -947,9 +951,10 @@ final class EmulatorSession: ObservableObject, @unchecked Sendable {
             // Cadence : une image tous les 1/fps, légèrement ajustée selon le remplissage
             // du tampon audio pour que le son ne craque jamais (±0,5 %).
             var frameDuration = 1.0 / max(core.framesPerSecond, 1)
+            var audioFill = audioTarget
             if !fastForward {
-                let fill = Double(PTAudioRingFill(ring))
-                let correction = max(-1, min(1, (fill - audioTarget) / audioTarget)) * 0.005
+                audioFill = Double(PTAudioRingFill(ring))
+                let correction = max(-1, min(1, (audioFill - audioTarget) / audioTarget)) * 0.005
                 frameDuration *= 1 + correction
             }
             deadline += frameDuration
@@ -966,7 +971,16 @@ final class EmulatorSession: ObservableObject, @unchecked Sendable {
                 clock.sleep(until: deadline)
             } else {
                 if !fastForward { statLate += 1 }
-                if now - deadline > 0.25 { deadline = now }
+                if !fastForward && !rewinding {
+                    // En retard (à-coup : texture HD chargée…) : le haut-parleur a joué du silence pendant ce temps.
+                    // On ne rattrape que le son qui manque pour retrouver l'avance normale (`audioTarget`), pas tout
+                    // le temps perdu : sinon le son des images rattrapées s'empile derrière ce silence et reste en
+                    // retard (de plus en plus à chaque à-coup). Aucun son n'est sauté.
+                    let missing = max(0, audioTarget - audioFill) / core.sampleRate
+                    deadline = max(deadline, now - missing)
+                } else if now - deadline > 0.25 {
+                    deadline = now
+                }
             }
             if now - statStart >= 10 {
                 if statLate * 50 > statFrames {
@@ -1128,6 +1142,15 @@ final class EmulatorSession: ObservableObject, @unchecked Sendable {
         if system == .n3ds {
             gameOptions = N3DSSettings.sliderOptions(for: game)
             N3DSSettings.prepareSoundFirmware()
+        }
+        // Textures HD : coupées pour ce jeu par le joueur ; pack présent → réglage montré dans le menu pause.
+        if TexturePacks.systems.contains(system) {
+            gameOptions.merge(TexturePacks.gameOptions(for: game)) { $1 }
+            let hasPack = TexturePacks.hasPack(for: game), enabled = TexturePacks.isEnabled(for: game)
+            DispatchQueue.main.async {
+                self.hasTexturePack = hasPack
+                self.texturesAtLaunch = enabled
+            }
         }
         condition.lock()
         let options = system.coreOptions.merging(gameOptions) { $1 }.merging(optionOverrides) { $1 }
