@@ -7,11 +7,15 @@ struct SettingsView: View {
     @AppStorage(PerformanceSettings.key) private var showPerformance = false
     @AppStorage(RumbleSettings.key) private var rumbleEnabled = true
     @AppStorage(N64Settings.rumblePakKey) private var n64RumblePak = false
+#if !PLAYTENDO_APPSTORE
     /// PS2 : démarrage sans le logo de la console (PS2Settings.fastBoot).
     @AppStorage(PS2Settings.fastBootKey) private var ps2FastBoot = true
+#endif
     /// DS : serveur du jeu en ligne (DSSettings.WiFiServer).
     @AppStorage(DSSettings.wifiServerKey) private var dsWiFiServer = DSSettings.WiFiServer.kaeru.rawValue
+#if !PLAYTENDO_APPSTORE
     @EnvironmentObject private var jit: JITManager
+#endif
     /// Compte RetroAchievements, affiché sur la ligne « En ligne ».
     @ObservedObject private var achievements = Achievements.shared
     @AppStorage(BootSound.enabledKey) private var bootSound = true
@@ -19,7 +23,9 @@ struct SettingsView: View {
     @AppStorage(AppTheme.key) private var theme = AppTheme.glass
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+#if !PLAYTENDO_APPSTORE
     @State private var stikDebugInstalled = false
+#endif
 #if PLAYTENDO_APPSTORE
     /// Version App Store : achat « Retirer les pubs ».
     @ObservedObject private var adFree = AdFree.shared
@@ -32,6 +38,7 @@ struct SettingsView: View {
     @AppStorage(ReviewPrompt.testKey) private var reviewPromptTest = false
 #endif
 #endif
+#if !PLAYTENDO_APPSTORE
     @State private var vpnConnected = false
     @State private var biosList: [PS2BIOS.Info] = []
     @State private var biosInUse: PS2BIOS.Info?
@@ -40,6 +47,7 @@ struct SettingsView: View {
     @State private var importKind = ImportKind.ps2BIOS
     @State private var biosBusy = false
     @State private var biosAlert: (title: String, text: String)?
+#endif
 #if PLAYTENDO_VITA
     @State private var vitaFiles: [VitaFirmware.Info] = []
     @State private var vitaHasFirmware = false
@@ -47,7 +55,9 @@ struct SettingsView: View {
     @State private var vitaBusy = false
 #endif
 
+#if !PLAYTENDO_APPSTORE
     private enum ImportKind { case ps2BIOS, vitaFirmware }
+#endif
 #if os(macOS)
     /// Mac : rubrique affichée, retenue d'une ouverture à l'autre.
     @AppStorage("pageReglagesMac") private var page = "appearance"
@@ -55,6 +65,7 @@ struct SettingsView: View {
 
     var body: some View {
         layout
+#if !PLAYTENDO_APPSTORE
             .fileImporter(isPresented: $importingBIOS, allowedContentTypes: [.item]) { result in
                 guard case .success(let url) = result else { return }
                 switch importKind {
@@ -73,13 +84,16 @@ struct SettingsView: View {
                 Text(biosAlert?.text ?? "")
             }
             .onAppear(perform: refreshChecks)
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { refreshChecks() }
+            }
+#endif
             .onChange(of: language) { _, _ in
                 // Tout s'affiche aussitôt dans la nouvelle langue ; le Lisez-moi suit, et les BIOS sont relus.
                 Paths.writeReadme()
+#if !PLAYTENDO_APPSTORE
                 refreshBIOS()
-            }
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .active { refreshChecks() }
+#endif
             }
             .tint(Neon.tint)
             .preferredColorScheme(theme.colorScheme)
@@ -87,7 +101,11 @@ struct SettingsView: View {
 
     /// Rubriques des Réglages : une ligne par rubrique sur l'accueil (iPhone, iPad), une page dans la barre de gauche (Mac).
     private enum Page: String, CaseIterable, Identifiable {
+#if PLAYTENDO_APPSTORE
+        case appearance, play, skins, shaders, textures, online, keyboard, folders
+#else
         case appearance, play, skins, shaders, textures, turbo, online, keyboard, systemFiles, folders
+#endif
 
         var id: String { rawValue }
 
@@ -98,10 +116,12 @@ struct SettingsView: View {
             case .skins: tr("Skins")
             case .shaders: tr("Shaders")
             case .textures: tr("Textures HD")
+#if !PLAYTENDO_APPSTORE
             case .turbo: tr("Mode turbo (JIT)")
+            case .systemFiles: tr("BIOS et firmwares")
+#endif
             case .online: tr("En ligne")
             case .keyboard: tr("Clavier")
-            case .systemFiles: tr("BIOS et firmwares")
             case .folders: tr("Dossiers")
             }
         }
@@ -113,10 +133,12 @@ struct SettingsView: View {
             case .skins: tr("Apparence des boutons, par console")
             case .shaders: tr("Effets d'écran CRT, LCD…, ajout de shaders")
             case .textures: tr("Packs de textures NES, N64, PSP, 3DS")
+#if !PLAYTENDO_APPSTORE
             case .turbo: tr("État, activation, ce qu'il faut")
+            case .systemFiles: systemFilesSubtitle
+#endif
             case .online: EmulatorSession.engineInstalled(for: .nds) ? tr("RetroAchievements, DS en ligne") : "RetroAchievements"
             case .keyboard, .folders: ""
-            case .systemFiles: systemFilesSubtitle
             }
         }
 
@@ -127,14 +149,17 @@ struct SettingsView: View {
             case .skins: "paintbrush.pointed"
             case .shaders: "camera.filters"
             case .textures: "photo.stack"
+#if !PLAYTENDO_APPSTORE
             case .turbo: "bolt"
+            case .systemFiles: "cpu"
+#endif
             case .online: "globe"
             case .keyboard: "keyboard"
-            case .systemFiles: "cpu"
             case .folders: "folder"
             }
         }
 
+#if !PLAYTENDO_APPSTORE
         /// Ce que contient « BIOS et firmwares », selon les consoles présentes dans l'app.
         private var systemFilesSubtitle: String {
             var vita = false
@@ -154,9 +179,10 @@ struct SettingsView: View {
             return EmulatorSession.engineInstalled(for: .ps2)
         }
 
+#endif
+
 #if os(iOS) && PLAYTENDO_APPSTORE
-        // Version App Store : pas de mode turbo (JIT interdit).
-        static var visible: [Page] { [.appearance, .play, .skins, .shaders, .textures, .online] + (hasSystemFiles ? [.systemFiles] : []) }
+        static var visible: [Page] { [.appearance, .play, .skins, .shaders, .textures, .online] }
 #elseif os(iOS)
         static var visible: [Page] { [.appearance, .play, .skins, .shaders, .textures, .turbo, .online] + (hasSystemFiles ? [.systemFiles] : []) }
 #else
@@ -168,11 +194,13 @@ struct SettingsView: View {
     private func status(of page: Page) -> (text: String, color: Color)? {
         switch page {
         case .appearance: return (theme.label, Neon.dim)
+#if !PLAYTENDO_APPSTORE
         case .turbo: return (statusTitle, statusColor)
+        case .systemFiles: return missingSystemFile ? (tr("Manquant"), Neon.magenta) : nil
+#endif
         case .online:
             guard let name = achievements.userName else { return nil }
             return (name, Neon.dim)
-        case .systemFiles: return missingSystemFile ? (tr("Manquant"), Neon.magenta) : nil
         case .skins:
 #if os(iOS)
             let count = SkinLibrary.shared.skins.count
@@ -190,6 +218,7 @@ struct SettingsView: View {
         }
     }
 
+#if !PLAYTENDO_APPSTORE
     /// Un fichier obligatoire manque : BIOS PS2, ou firmware de la PS Vita (ni installé ni prêt à l'être).
     private var missingSystemFile: Bool {
         if EmulatorSession.engineInstalled(for: .ps2) && biosList.isEmpty { return true }
@@ -198,6 +227,7 @@ struct SettingsView: View {
 #endif
         return false
     }
+#endif
 
     /// Les sections d'une rubrique (communes à l'iPhone et au Mac, sauf le mode turbo et les dossiers).
     @ViewBuilder private func sections(of page: Page) -> some View {
@@ -210,20 +240,22 @@ struct SettingsView: View {
 #if os(macOS)
             macTurboSection
 #endif
+#if !PLAYTENDO_APPSTORE
         case .turbo:
 #if os(iOS)
             jitSections
 #else
             EmptyView()
 #endif
-        case .online:
-            RetroAchievementsSection()
-            dsOnlineSection
         case .systemFiles:
             biosSection
 #if PLAYTENDO_VITA
             vitaSection
 #endif
+#endif
+        case .online:
+            RetroAchievementsSection()
+            dsOnlineSection
         case .skins, .shaders, .textures, .keyboard, .folders:
             EmptyView()
         }
@@ -320,6 +352,7 @@ struct SettingsView: View {
         .padding(.vertical, 2)
     }
 
+#if !PLAYTENDO_APPSTORE
     @ViewBuilder private var jitSections: some View {
         Section {
             HStack(spacing: 12) {
@@ -372,6 +405,7 @@ struct SettingsView: View {
             }
         }
     }
+#endif
 #else
     /// Mac : une barre de gauche (les rubriques) et la page choisie, au style des réglages de macOS.
     private var layout: some View {
@@ -492,6 +526,7 @@ struct SettingsView: View {
         }
     }
 
+#if !PLAYTENDO_APPSTORE
     /// BIOS PS2 : seulement si la PS2 est dans l'app.
     @ViewBuilder private var biosSection: some View {
         if EmulatorSession.engineInstalled(for: .ps2) {
@@ -542,6 +577,7 @@ struct SettingsView: View {
             }
         }
     }
+#endif
 
 #if PLAYTENDO_VITA
     /// PS Vita : ce que la mémoire de la console contient, les fichiers .PUP du dossier BIOS et l'import d'un nouveau
@@ -619,7 +655,10 @@ struct SettingsView: View {
             }
             .disabled(!rumbleEnabled)
         } footer: {
-#if os(iOS)
+#if os(iOS) && PLAYTENDO_APPSTORE
+            Text(tr("Performances : images par seconde et vitesse du jeu, processeur et mémoire utilisés, batterie et chaleur de l'appareil (iOS ne donne ni la carte graphique ni la température en degrés)."))
+            Text(tr("Vibrations : N64 (avec le Rumble Pak, qui prend la place du Controller Pak où certains jeux sauvegardent ; pris au prochain lancement), PS1, et cartouches Game Boy et GBA à vibreur. Avec une manette qui sait vibrer (PlayStation, Xbox récentes)."))
+#elseif os(iOS)
             Text(tr("Performances : images par seconde et vitesse du jeu, processeur et mémoire utilisés, batterie et chaleur de l'appareil (iOS ne donne ni la carte graphique ni la température en degrés)."))
             Text(tr("Vibrations : N64 (avec le Rumble Pak, qui prend la place du Controller Pak où certains jeux sauvegardent ; pris au prochain lancement), PS1, PS2, GameCube, Wii, et cartouches Game Boy et GBA à vibreur. Avec une manette qui sait vibrer (PlayStation, Xbox récentes)."))
 #else
@@ -720,6 +759,7 @@ struct SettingsView: View {
         }
     }
 
+#if !PLAYTENDO_APPSTORE
     private func refreshChecks() {
         stikDebugInstalled = jit.isStikDebugInstalled
         vpnConnected = JITManager.isLocalDevVPNConnected
@@ -821,6 +861,7 @@ struct SettingsView: View {
         if case .failed = jit.status { return Neon.magenta }
         return Neon.dim
     }
+#endif
 }
 
 /// Ligne de la liste « Ce qu'il faut » (coche verte, croix, ou simple puce quand l'app ne peut pas vérifier).
@@ -841,6 +882,7 @@ private struct Requirement: View {
     }
 }
 
+#if !PLAYTENDO_APPSTORE
 /// Jeu en attente du JIT, et la raison de l'échec.
 struct JITFailure {
     let game: Game
@@ -897,3 +939,4 @@ struct JITActivationView: View {
         return tr("Activation…")
     }
 }
+#endif

@@ -24,21 +24,23 @@ enum CheatLibrary {
     }
 
     static func isAvailable(for system: GameSystem) -> Bool {
-        libretroFolder(system) != nil || [.gameCube, .wii, .ps2].contains(system)
+        libretroFolder(system) != nil || system.isDolphin || system.isPS2
     }
 
     /// Codes trouvés pour ce jeu (pas encore ajoutés à ses codes). PS2 : `ps2Identity` = numéro et CRC du jeu en cours,
     /// donnés par le moteur.
     static func download(for game: Game, officialName: String?,
                          ps2Identity: (serial: String, crc: UInt32)? = nil) async throws -> Download {
+#if !PLAYTENDO_APPSTORE
         switch game.system {
         case .gameCube, .wii:
             return try await dolphinCodes(for: game)
         case .ps2:
             return try await ps2Codes(officialName: officialName, identity: ps2Identity)
-        default:
-            return try await libretroCodes(for: game, officialName: officialName)
+        default: break
         }
+#endif
+        return try await libretroCodes(for: game, officialName: officialName)
     }
 
     // MARK: libretro-database
@@ -236,6 +238,7 @@ enum CheatLibrary {
         return (cheats.filter(\.isMaster) + cheats.filter { !$0.isMaster }, skipped)
     }
 
+#if !PLAYTENDO_APPSTORE
     // MARK: PS2
 
     /// D'abord la collection d'ARMSX2 (fichiers .pnach rangés par numéro et CRC : la version exacte du jeu), sinon la
@@ -496,6 +499,7 @@ enum CheatLibrary {
         finish()
         return (cheats, skipped)
     }
+#endif
 
     private static func isEmptyCode(_ code: String) -> Bool {
         codeKey(code.replacingOccurrences(of: "_L", with: "").replacingOccurrences(of: "0x", with: "")

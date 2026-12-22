@@ -1,3 +1,5 @@
+#if !PLAYTENDO_APPSTORE
+// Absent de la version App Store (PLAYTENDO_APPSTORE) : console ou fonction qu'elle n'a pas.
 import Foundation
 
 /// Image de la PS2, réglée dans le menu pause et gardée pour tous les jeux PS2 (le moteur la garde aussi dans
@@ -58,3 +60,4 @@ enum PS2Settings {
         Format(rawValue: UserDefaults.standard.integer(forKey: formatKey)) ?? .standard
     }
 }
+#endif

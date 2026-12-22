@@ -11,20 +11,19 @@ struct WelcomeView: View {
     let onFinish: () -> Void
 
     @State private var page = 0
-    private var pageCount: Int { showsTurbo ? 6 : 5 }
+    private var pageCount: Int { hasSixthPage ? 6 : 5 }
 
 #if os(iOS)
     private var device: String { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" }
-    /// Version App Store : pas de mode turbo, donc pas de page pour lui.
 #if PLAYTENDO_APPSTORE
-    private let showsTurbo = false
+    private let hasSixthPage = false
 #else
-    private let showsTurbo = true
+    private let hasSixthPage = true
 #endif
 #else
     private let device = "Mac"
     /// Sur Mac, la carte du mode turbo n'apparaît qu'avec une console qui s'en sert.
-    private let showsTurbo = GameSystem.allCases.contains { JITManager.benefits($0) && EmulatorSession.engineInstalled(for: $0) }
+    private let hasSixthPage = GameSystem.allCases.contains { JITManager.benefits($0) && EmulatorSession.engineInstalled(for: $0) }
 #endif
 
     /// Consoles de l'app (sur Mac, celles déjà arrivées).
@@ -52,7 +51,9 @@ struct WelcomeView: View {
                     play.tag(2)
                     yourWay.tag(3)
                     together.tag(4)
+#if !PLAYTENDO_APPSTORE
                     turbo.tag(5)
+#endif
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
 #else
@@ -118,9 +119,13 @@ struct WelcomeView: View {
                 WelcomeLine(icon: "sparkles", text: resolutionText)
             }
             if EmulatorSession.engineInstalled(for: .n64) {
+#if PLAYTENDO_APPSTORE
+                WelcomeLine(icon: "rectangle.ratio.16.to.9", text: tr("L'écran large 16:9 pour la N64."))
+#else
                 WelcomeLine(icon: "rectangle.ratio.16.to.9",
                             text: EmulatorSession.engineInstalled(for: .ps2)
                                 ? tr("L'écran large 16:9 pour la N64 et la PS2.") : tr("L'écran large 16:9 pour la N64."))
+#endif
             }
             WelcomeLine(icon: "clock.arrow.circlepath",
                         text: tr("Une sauvegarde rapide à tout moment, et « Continuer » pour reprendre là où tu t'étais arrêté."))
@@ -163,11 +168,15 @@ struct WelcomeView: View {
     private static func highestResolution(of system: GameSystem) -> Int? {
         switch system {
         case .n64: N64Settings.Resolution.allCases.map(\.rawValue).max()
+#if !PLAYTENDO_APPSTORE
         case .gameCube, .wii: DolphinSettings.Resolution.allCases.map(\.rawValue).max()
+#endif
         case .nds: DSSettings.Resolution.allCases.map(\.rawValue).max()
         case .n3ds: N3DSSettings.Resolution.allCases.map(\.rawValue).max()
         case .psx: PS1Settings.Resolution.allCases.map(\.rawValue).max()
+#if !PLAYTENDO_APPSTORE
         case .ps2: PS2Settings.Resolution.allCases.map(\.rawValue).max()
+#endif
         case .psp: PSPSettings.Resolution.allCases.map(\.rawValue).max()
 #if PLAYTENDO_VITA
         case .vita: VitaSettings.Resolution.allCases.map(\.rawValue).max()
@@ -178,7 +187,9 @@ struct WelcomeView: View {
 
     private static func resolutionName(of system: GameSystem) -> String {
         switch system {
+#if !PLAYTENDO_APPSTORE
         case .gameCube: "GameCube"
+#endif
 #if PLAYTENDO_VITA
         case .vita: "PS Vita"
 #endif
@@ -197,9 +208,11 @@ struct WelcomeView: View {
             WelcomeLine(icon: "folder", text: tr("Glisse-les dans la fenêtre de PlayTendo depuis le Finder."))
             WelcomeLine(icon: "plus.circle", text: tr("Ou clique sur « + » dans la bibliothèque (les .zip, .7z et .rar marchent aussi)."))
 #endif
+#if !PLAYTENDO_APPSTORE
             if EmulatorSession.engineInstalled(for: .ps2) {
                 WelcomeLine(icon: "cpu", text: tr("PlayStation 2 : importe aussi le BIOS de ta console (Réglages › BIOS et firmwares)."))
             }
+#endif
 #if os(iOS)
             WelcomeLine(icon: "photo", text: tr("Pas de jaquette ? Appui long sur le jeu › Choisir une jaquette, avec ta propre image."))
 #else
@@ -295,6 +308,7 @@ struct WelcomeView: View {
         }
     }
 
+#if !PLAYTENDO_APPSTORE
     private var turbo: some View {
         WelcomeCard {
             WelcomeTitle(icon: "bolt.fill", title: tr("MODE TURBO"), color: Neon.violet)
@@ -318,6 +332,7 @@ struct WelcomeView: View {
 #endif
         }
     }
+#endif
 
     // MARK: Navigation
 

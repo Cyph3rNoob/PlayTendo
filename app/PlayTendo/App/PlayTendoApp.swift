@@ -4,7 +4,9 @@ import SwiftUI
 struct PlayTendoApp: App {
     @StateObject private var library = GameLibrary()
     @StateObject private var metadata = GameMetadata()
+#if !PLAYTENDO_APPSTORE
     @StateObject private var jit = JITManager()
+#endif
     @State private var showBoot = true
     @AppStorage(WelcomeView.seenKey) private var welcomeSeen = 0
     @AppStorage(WhatsNew.seenKey) private var whatsNewSeen = ""
@@ -113,7 +115,9 @@ struct PlayTendoApp: App {
         }
         .environmentObject(library)
         .environmentObject(metadata)
+#if !PLAYTENDO_APPSTORE
         .environmentObject(jit)
+#endif
         .preferredColorScheme(theme.colorScheme)
         .tint(Neon.tint)
 #if os(iOS)

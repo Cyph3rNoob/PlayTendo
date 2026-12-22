@@ -446,11 +446,11 @@ How to test:
 
 The app is free with AdMob ads (banner in the library, interstitial when leaving a game, never during play). The "Remove ads" non-consumable purchase is in Settings (gear icon) › "PlayTendo without ads", together with "Restore purchases".
 
-No just-in-time compilation (JIT) is used: all engines run in interpreter mode.
-PlayTendo's source code is public under GPL-3.0: https://github.com/Cyph3rNoob/PlayTendo
+No just-in-time compilation (JIT) is used: all engines run in interpreter mode. The App Store build supports exactly these systems and nothing else: NES, Super Nintendo, Nintendo 64, Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, Nintendo 3DS, PlayStation and PSP. There is no hidden, locked, remotely enabled or server-controlled feature.
+PlayTendo's source code is public under GPL-3.0: https://github.com/Cyph3rNoob/PlayTendo. The same repository also builds a separate version for computers and sideloading that has more systems; that code is removed at compile time from the App Store build (PLAYTENDO_APPSTORE build setting), so it is not present in this binary at all.
 No account is required. RetroAchievements sign-in (Settings › Online) is optional and uses the user's own retroachievements.org account.
 
-Skins: the 9 controller skins included in the app were made by their authors (R3BEL, starvingartist), who allow them to be reused and shared with credit; they are credited in Settings › Skins and in About › Credits. Users can also import their own Delta (.deltaskin) or Manic EMU (.manicskin) skin files from Settings › Skins.
+Skins: the 9 controller skins included in the app were made by their authors (aphaits, starvingartist), who allow them to be reused and shared with credit, and carry no console maker logo or trademark; they are credited in Settings › Skins and in About › Credits. Users can also import their own Delta (.deltaskin) or Manic EMU (.manicskin) skin files from Settings › Skins.
 ```
 
 ---

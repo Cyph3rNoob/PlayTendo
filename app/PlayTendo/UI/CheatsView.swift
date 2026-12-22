@@ -3,6 +3,19 @@ import SwiftUI
 /// Menu pause › Codes de triche : les codes du jeu, écrits à la main ou téléchargés (« Codes disponibles »,
 /// CheatLibrary), chacun avec son interrupteur. Ils s'appliquent tout de suite et restent pour ce jeu (Cheats).
 struct CheatsView: View {
+    /// D'où viennent les « Codes disponibles » de cette console.
+    static func sourceText(for system: GameSystem) -> String {
+#if !PLAYTENDO_APPSTORE
+        if system.isPS2 {
+            return tr("Codes disponibles : collection pcsx2_cheats_collection (celle d'ARMSX2), sinon base CheatDevicePS2 (GPL-3.0).")
+        }
+        if Cheats.hasKinds(system) {
+            return tr("Codes disponibles : ceux fournis avec Dolphin et la base Gecko codes.rc24.xyz.")
+        }
+#endif
+        return tr("Codes disponibles : base libretro-database (licence CC BY-SA 4.0).")
+    }
+
     @ObservedObject var session: EmulatorSession
     let title: String
     /// Nom officiel du jeu (base No-Intro / Redump de l'app) : pour trouver ses codes.
@@ -125,11 +138,7 @@ struct CheatsView: View {
             .foregroundStyle(Neon.dim)
             .fixedSize(horizontal: false, vertical: true)
         if CheatLibrary.isAvailable(for: system) {
-            Text(system == .ps2
-                 ? tr("Codes disponibles : collection pcsx2_cheats_collection (celle d'ARMSX2), sinon base CheatDevicePS2 (GPL-3.0).")
-                 : Cheats.hasKinds(system)
-                 ? tr("Codes disponibles : ceux fournis avec Dolphin et la base Gecko codes.rc24.xyz.")
-                 : tr("Codes disponibles : base libretro-database (licence CC BY-SA 4.0)."))
+            Text(Self.sourceText(for: system))
                 .font(Neon.mono(10, weight: .medium))
                 .foregroundStyle(Neon.dim)
         }
@@ -271,6 +280,15 @@ struct CheatsView: View {
 /// Nouveau code ou code modifié : nom, code (une ou plusieurs lignes), formats de la console. Un code dans un format
 /// que la console ne connaît pas est refusé avec un message.
 private struct CheatEditor: View {
+    /// Wii : nouveau code Gecko par défaut.
+    static func prefersGecko(_ system: GameSystem) -> Bool {
+#if PLAYTENDO_APPSTORE
+        false
+#else
+        system == .wii
+#endif
+    }
+
     let original: Cheat
     let system: GameSystem
     let isNew: Bool
@@ -290,7 +308,7 @@ private struct CheatEditor: View {
         self.onCancel = onCancel
         _name = State(initialValue: cheat.name)
         _code = State(initialValue: cheat.code)
-        _kind = State(initialValue: cheat.kind ?? (system == .wii ? .gecko : .actionReplay))
+        _kind = State(initialValue: cheat.kind ?? (Self.prefersGecko(system) ? .gecko : .actionReplay))
     }
 
     var body: some View {

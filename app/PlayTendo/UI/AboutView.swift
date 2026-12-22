@@ -22,8 +22,6 @@ struct AboutView: View {
         Engine(name: "Mesen", version: "0.9.9", consoles: "NES", license: "GPL-3.0", system: .nes),
         Engine(name: "bsnes", version: "v115", consoles: "Super Nintendo", license: "GPL-3.0", system: .snes),
         Engine(name: "Mupen64Plus-Next", version: "3.0 (12edd2c)", consoles: "Nintendo 64", license: "GPL-2.0", system: .n64),
-        Engine(name: "DolphiniOS (Dolphin)", version: tr("5.0.0 bêta 6"), consoles: "GameCube, Wii", license: "GPL-2.0+",
-               system: .gameCube),
         Engine(name: "Gambatte", version: "0.5.0 (7809bb6)", consoles: "Game Boy, Game Boy Color", license: "GPL-2.0",
                system: .gb),
         Engine(name: "mGBA", version: "0.10.5", consoles: "Game Boy Advance", license: "MPL-2.0", system: .gba),
@@ -32,8 +30,26 @@ struct AboutView: View {
         Engine(name: "MoltenVK", version: "1.4.2", consoles: AboutView.moltenVKConsoles, license: "Apache-2.0", system: .n3ds),
         Engine(name: "PCSX-ReARMed", version: "r26", consoles: "PlayStation", license: "GPL-2.0", system: .psx),
         Engine(name: "PPSSPP", version: "2.0", consoles: "PlayStation Portable", license: "GPL-2.0+", system: .psp),
-        Engine(name: "ARMSX2 (PCSX2)", version: "iOS 2.6.0", consoles: "PlayStation 2", license: "GPL-3.0", system: .ps2),
-    ] + AboutView.vitaEngines).filter { EmulatorSession.engineInstalled(for: $0.system) }
+    ] + AboutView.extraEngines).filter { EmulatorSession.engineInstalled(for: $0.system) }
+        .inLibraryOrder { $0.system }
+
+#if !PLAYTENDO_APPSTORE
+    /// Moteurs absents de la version App Store.
+    private static var fullEngines: [Engine] {
+        [Engine(name: "DolphiniOS (Dolphin)", version: tr("5.0.0 bêta 6"), consoles: "GameCube, Wii", license: "GPL-2.0+",
+                system: .gameCube),
+         Engine(name: "ARMSX2 (PCSX2)", version: "iOS 2.6.0", consoles: "PlayStation 2", license: "GPL-3.0", system: .ps2)]
+    }
+    private static let fullFormats: [(systems: [GameSystem], console: String, files: String)] = [
+        ([.gameCube], "GameCube", ".iso .rvz .gcm .wia .ciso .gcz"),
+        ([.wii], "Wii", ".iso .rvz .wbfs .wia .ciso .gcz"),
+        ([.ps2], "PlayStation 2", ".iso .chd .cso"),
+    ]
+#else
+    private static let fullEngines: [Engine] = []
+    private static let fullFormats: [(systems: [GameSystem], console: String, files: String)] = []
+#endif
+    private static var extraEngines: [Engine] { fullEngines + vitaEngines }
 
 #if PLAYTENDO_VITA
     private static let vitaEngines = [Engine(name: "Vita3K", version: "build 4135 (681f695)", consoles: tr("PlayStation Vita (expérimental : encore peu stable)"),
@@ -53,25 +69,25 @@ struct AboutView: View {
         ([.nes], "NES", ".nes"),
         ([.snes], "Super Nintendo", ".sfc .smc"),
         ([.n64], "Nintendo 64", ".z64 .n64 .v64"),
-        ([.gameCube], "GameCube", ".iso .rvz .gcm .wia .ciso .gcz"),
-        ([.wii], "Wii", ".iso .rvz .wbfs .wia .ciso .gcz"),
         ([.gb, .gbc, .gba], "Game Boy / Color / Advance", ".gb .gbc .gba"),
         ([.nds], "Nintendo DS", ".nds"),
         ([.n3ds], "Nintendo 3DS", tr(".3ds .cci .cxi .3dsx (décryptés)")),
         ([.psx], "PlayStation", ".cue + .bin, .chd, .pbp, .m3u"),
-        ([.ps2], "PlayStation 2", ".iso .chd .cso"),
         ([.psp], "PlayStation Portable", ".iso .cso .pbp"),
-    ] + AboutView.vitaFormats).filter { $0.systems.contains(where: EmulatorSession.engineInstalled) }
+    ] + AboutView.fullFormats + AboutView.vitaFormats).filter { $0.systems.contains(where: EmulatorSession.engineInstalled) }
+        .inLibraryOrder { $0.systems[0] }
 
     /// Consoles de l'app (13 sur iPhone ; sur Mac, celles déjà arrivées).
     private var consoleCount: Int {
         GameSystem.allCases.filter(EmulatorSession.engineInstalled).count
     }
 
+#if os(macOS)
     /// Une des consoles qui profitent du mode turbo est dans l'app.
     private var hasTurboConsoles: Bool {
         GameSystem.allCases.contains { JITManager.benefits($0) && EmulatorSession.engineInstalled(for: $0) }
     }
+#endif
 
     private var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
@@ -192,10 +208,12 @@ struct AboutView: View {
                 }
 
                 Section("BIOS") {
+#if !PLAYTENDO_APPSTORE
                     if EmulatorSession.engineInstalled(for: .ps2) {
                         Label(tr("PlayStation 2 : obligatoire. Le BIOS de ta console (fichier .bin de 4 Mo) : Réglages › BIOS et firmwares › Importer, ou copié dans le dossier BIOS."),
                               systemImage: "exclamationmark.circle")
                     }
+#endif
 #if PLAYTENDO_VITA
                     Label(tr("PlayStation Vita : obligatoire. PSVUPDAT.PUP (mise à jour officielle de la console), et si possible ses polices PSP2UPDAT.PUP, dans le dossier BIOS."),
                           systemImage: "exclamationmark.circle")
@@ -283,7 +301,11 @@ struct AboutView: View {
                     Link(destination: URL(string: "https://github.com/Cyph3rNoob/PlayTendo")!) {
                         Label(tr("Code source de PlayTendo (GPL-3.0)"), systemImage: "chevron.left.forwardslash.chevron.right")
                     }
-#if os(iOS) && !PLAYTENDO_APPSTORE
+#if PLAYTENDO_APPSTORE
+                    Text(tr("Reconnaissance des jeux : libretro-database (No-Intro, Redump). Jaquettes : ScreenScraper (screenscraper.fr), puis libretro-thumbnails et SteamGridDB en secours. Codes de triche : libretro-database (cht, CC BY-SA 4.0). Succès : rcheevos de RetroAchievements (MIT). Archives : libarchive 3.8.9 (BSD-2-Clause) et xz 5.8.4 (0BSD). Polices : Orbitron et Press Start 2P (OFL)."))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+#elseif os(iOS)
                     Text(tr("Reconnaissance des jeux : libretro-database (No-Intro, Redump). Jaquettes : ScreenScraper (screenscraper.fr), puis libretro-thumbnails et SteamGridDB en secours. Codes de triche : libretro-database (cht, CC BY-SA 4.0), Dolphin, codes.rc24.xyz, pcsx2_cheats_collection et CheatDevicePS2 (GPL-3.0). Succès : rcheevos de RetroAchievements (MIT). Archives : libarchive 3.8.9 (BSD-2-Clause) et xz 5.8.4 (0BSD). Polices : Orbitron et Press Start 2P (OFL). Turbo : StikDebug (app à part)."))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -355,5 +377,17 @@ struct AboutView: View {
             .padding(.vertical, 8)
         }
         .listRowBackground(Color.clear)
+    }
+}
+
+private extension Array {
+    /// Rangé dans l'ordre des consoles de la bibliothèque (à console égale, l'ordre d'origine est gardé).
+    func inLibraryOrder(by system: (Element) -> GameSystem) -> [Element] {
+        let order = GameSystem.displayOrder
+        return enumerated().sorted {
+            let a = order.firstIndex(of: system($0.element)) ?? order.count
+            let b = order.firstIndex(of: system($1.element)) ?? order.count
+            return a != b ? a < b : $0.offset < $1.offset
+        }.map(\.element)
     }
 }

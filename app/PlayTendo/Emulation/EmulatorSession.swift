@@ -72,8 +72,10 @@ final class EmulatorSession: ObservableObject, @unchecked Sendable {
     private var thread: Thread?
     /// Moteur autonome (PS2, GameCube/Wii) : choisi au démarrage (thread principal), jamais changé ensuite.
     private var external: ExternalEngine?
+#if !PLAYTENDO_APPSTORE
     /// Wii : commandes envoyées à la Wiimote + Nunchuk plutôt qu'à la manette GameCube (thread principal).
     private var wiimote = false
+#endif
 
     private let condition = NSCondition()
     private var pendingCommands: [() -> Void] = []
@@ -154,6 +156,9 @@ final class EmulatorSession: ObservableObject, @unchecked Sendable {
             return
         }
 #endif
+#if PLAYTENDO_APPSTORE
+        let thread = Thread { self.run() }
+#else
         var external: ExternalEngine?
         do {
             switch game.system {
@@ -174,6 +179,7 @@ final class EmulatorSession: ObservableObject, @unchecked Sendable {
         let thread = Thread {
             if let external { self.runExternal(external) } else { self.run() }
         }
+#endif
         thread.name = "PlayTendo émulation"
         thread.qualityOfService = .userInteractive
         thread.stackSize = 16 << 20
@@ -319,6 +325,7 @@ final class EmulatorSession: ObservableObject, @unchecked Sendable {
         showToast(text)
     }
 
+#if !PLAYTENDO_APPSTORE
     /// PS2 : applique la résolution, le lissage et le format choisis dans le menu pause (PS2Settings).
     func applyPS2Image() {
         perform { [self] in Self.applyPS2Image(to: external as? PTPS2Engine) }
@@ -328,6 +335,7 @@ final class EmulatorSession: ObservableObject, @unchecked Sendable {
         engine?.setImageUpscale(PS2Settings.resolution.rawValue, smoothing: PS2Settings.smoothing == .on,
                                 widescreen: PS2Settings.format == .wide)
     }
+#endif
 
     /// Réglages que le moteur ne lit qu'au démarrage du jeu (image N64), ou qui changent sa façon de dessiner (DS :
     /// rendu logiciel ou OpenGL) : à la reprise, le moteur est rechargé avec eux, la partie étant gardée par une
@@ -340,6 +348,7 @@ final class EmulatorSession: ObservableObject, @unchecked Sendable {
         perform { [self] in coreReloadRequested = true }
     }
 
+#if !PLAYTENDO_APPSTORE
     /// GameCube/Wii : applique la résolution et le lissage choisis dans le menu pause (DolphinSettings).
     func applyDolphinImage() {
         perform { [self] in Self.applyDolphinImage(to: external as? PTDolphinEngine, system: game.system) }
@@ -356,6 +365,7 @@ final class EmulatorSession: ObservableObject, @unchecked Sendable {
         wiimote = enabled
         (external as? PTDolphinEngine)?.setWiimote(enabled)
     }
+#endif
 
     func saveState() {
         if let external {
@@ -619,7 +629,9 @@ final class EmulatorSession: ObservableObject, @unchecked Sendable {
     /// Position normalisée (0…1) dans l'image du jeu. Wiimote : le pointeur reste où le doigt l'a laissé.
     func setPointer(x: CGFloat, y: CGFloat, pressed: Bool) {
         if let external {
+#if !PLAYTENDO_APPSTORE
             (external as? PTDolphinEngine)?.setPointerX(Float(x * 2 - 1), y: Float(y * 2 - 1))
+#endif
 #if PLAYTENDO_VITA
             // PS Vita : écran tactile avant (le doigt se lève quand `pressed` passe à faux).
             (external as? PTVitaEngine)?.touchAt(x: Float(x), y: Float(y), pressed: pressed)
@@ -721,6 +733,7 @@ final class EmulatorSession: ObservableObject, @unchecked Sendable {
         })
     }()
 
+#if !PLAYTENDO_APPSTORE
     /// Réserve JIT sans assez de place d'un seul tenant (ne devrait plus arriver : voir PT_JIT_SMALL dans PTJIT.m).
     private static var jitFullMessage: String {
         tr("la mémoire du mode turbo est encore occupée par une autre console. Ferme PlayTendo (fais-la glisser vers le haut dans le sélecteur d'apps), puis relance-la.")
@@ -734,10 +747,13 @@ final class EmulatorSession: ObservableObject, @unchecked Sendable {
             PTLogLine("PS2 : console en veille arrêtée (mémoire rendue pour \(game.system.shortName))")
         }
     }
+#endif
 
     private func run() {
         let system = game.system
+#if !PLAYTENDO_APPSTORE
         releasePS2Memory()
+#endif
         guard let frameworks = Bundle.main.privateFrameworksPath else {
             fail(tr("Moteurs introuvables dans l'app."))
             return
@@ -776,6 +792,7 @@ final class EmulatorSession: ObservableObject, @unchecked Sendable {
             self.diskInfo = disks
             self.state = .running
         }
+#if !PLAYTENDO_APPSTORE
         if JITManager.benefits(system) {
             let jit = PTJITIsActive()
             PTLogLine(jit ? "Mode turbo (JIT) utilisé" : "Sans JIT : interpréteur")
@@ -784,6 +801,7 @@ final class EmulatorSession: ObservableObject, @unchecked Sendable {
             if jit { showToast(tr("Mode turbo (JIT) actif")) }
 #endif
         }
+#endif
 
         let clock = MachClock()
         let audioTarget = core.sampleRate * 0.05 // 50 ms de son d'avance
@@ -1067,6 +1085,7 @@ final class EmulatorSession: ObservableObject, @unchecked Sendable {
         }
     }
 
+#if !PLAYTENDO_APPSTORE
     /// Moteur autonome (PS2, GameCube, Wii) : il appelle les succès à chaque image et lit sa mémoire pour eux ; le jeu
     /// est donné par son empreinte (PS2 : par PCSX2 une fois le disque lu ; GameCube/Wii : calculée ici par Dolphin).
     private func startExternalAchievements(_ engine: ExternalEngine, console: UInt32) {
@@ -1106,6 +1125,7 @@ final class EmulatorSession: ObservableObject, @unchecked Sendable {
         PTAchievements.shared.endGame()
         achievementsOn = false
     }
+#endif
 
     /// Menu pause : compteur des succès à jour.
     func refreshAchievementCounts() {
@@ -1120,7 +1140,11 @@ final class EmulatorSession: ObservableObject, @unchecked Sendable {
     private func loadCore(path: String) throws -> PTCore {
         let system = game.system
         let core = try PTCore(libraryPath: path)
+#if PLAYTENDO_APPSTORE
+        core.allowsJIT = false
+#else
         core.allowsJIT = JITManager.benefits(system)
+#endif
         core.prefersVulkan = system == .n3ds
         // PS1 : manette DualShock (vibrations, et sticks pour les jeux qui les lisent) ; elle répond comme une manette
         // simple tant que le jeu ne lui demande rien d'autre.
@@ -1201,6 +1225,7 @@ final class EmulatorSession: ObservableObject, @unchecked Sendable {
         }
     }
 
+#if !PLAYTENDO_APPSTORE
     // MARK: Moteurs autonomes (PS2, GameCube/Wii, PS Vita)
 
     /// Charge le moteur PS2 à la première partie PS2 (thread principal), puis le garde.
@@ -1704,6 +1729,7 @@ final class EmulatorSession: ObservableObject, @unchecked Sendable {
             self.finishStop()
         }
     }
+#endif
 
     private func persistSaveRAM() {
         guard let data = core?.saveRAM(), data != lastSavedRAM else { return }

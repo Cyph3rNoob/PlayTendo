@@ -70,6 +70,15 @@ add_appstore_resources() {
   done
 }
 
+# Contrôle final de l'app compilée ($1) : aucun texte ni fichier de la version complète (StikDebug, JIT, PS2,
+# GameCube, Wii, PS Vita… : scripts/check_appstore_text.py). Sinon, arrêt : rien n'est installé ni envoyé.
+check_app() {
+  if ! python3 -I "$ROOT/scripts/check_appstore_text.py" "$1"; then
+    echo "!!! Textes de la version complète dans l'app App Store : arrêt (rien n'est installé ni envoyé)"
+    exit 1
+  fi
+}
+
 # « sim » : version Debug pour le simulateur, installée sur le simulateur ouvert (par-dessus PlayTendo, données
 # gardées). L'achat « Retirer les pubs » y passe par une boutique d'essai (rien n'est payé).
 if [ "${1:-}" = "sim" ]; then
@@ -90,6 +99,8 @@ if [ "${1:-}" = "sim" ]; then
   # Simulateur (Debug) : identifiant d'application d'essai de Google, comme les blocs d'essai d'Ads.swift.
   /usr/libexec/PlistBuddy -c "Set :GADApplicationIdentifier ca-app-pub-3940256099942544~1458002511" "$SIMAPP/Info.plist"
   add_appstore_resources "$SIMAPP" ios-arm64_x86_64-simulator
+  python3 -I "$ROOT/scripts/appstore_plist.py" "$SIMAPP/Info.plist"
+  check_app "$SIMAPP"
   codesign --force --sign - --timestamp=none "$SIMAPP" >> "$LOG" 2>&1
   # PlayTendo encore ouvert dans le simulateur : l'installation attend sa fermeture, qui ne vient jamais quand le
   # simulateur l'a mise en veille (état « T » : même kill -9 n'y fait rien ; vu le 2026-12-16). On l'arrête d'abord ;
@@ -131,9 +142,10 @@ if [ "${1:-}" = "envoi" ]; then
   done
   ENVOI="$ROOT/build/appstore-envoi"
   rm -rf "${ENVOI:?}"; mkdir -p "$ENVOI/res"
-  # Info.plist de cette version : celui de l'app, sans StikDebug, avec les clés des pubs et les identifiants AdMob.
+  # Info.plist de cette version : celui de l'app, sans StikDebug ni formats des consoles absentes, avec les clés des
+  # pubs et les identifiants AdMob.
   cp "$ROOT/app/Info.plist" "$ENVOI/Info.plist"
-  /usr/libexec/PlistBuddy -c "Delete :LSApplicationQueriesSchemes" "$ENVOI/Info.plist" 2>/dev/null || true
+  python3 -I "$ROOT/scripts/appstore_plist.py" "$ENVOI/Info.plist"
   add_ads_keys "$ENVOI"
   /usr/libexec/PlistBuddy -c "Set :GADApplicationIdentifier $(cat "$ROOT/secrets/admob_app_id")" \
     -c "Add :PTAdMobBanner string $(cat "$ROOT/secrets/admob_banner")" \
@@ -171,6 +183,7 @@ if [ "${1:-}" = "envoi" ]; then
     echo "!!! L'adresse « stikdebug » est encore dans l'app : envoi annulé"; exit 1
   fi
   [ -f "$ARCH_APP/PrivacyInfo.xcprivacy" ] || { echo "!!! Manifeste de confidentialité absent de l'app : envoi annulé"; exit 1; }
+  check_app "$ARCH_APP"
   cat > "$ENVOI/ExportOptions.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -226,8 +239,8 @@ rm -rf "${ROOT:?}/build/ipa-appstore"
 mkdir -p "$ROOT/build/ipa-appstore/Payload"
 cp -R "$APP" "$ROOT/build/ipa-appstore/Payload/"
 PAYLOAD_APP="$ROOT/build/ipa-appstore/Payload/PlayTendo.app"
-# L'app n'ouvre plus StikDebug : on retire l'adresse « stikdebug » de la liste des apps qu'elle peut interroger.
-/usr/libexec/PlistBuddy -c "Delete :LSApplicationQueriesSchemes" "$PAYLOAD_APP/Info.plist" 2>/dev/null || true
+# L'app n'ouvre plus StikDebug : adresse « stikdebug » et formats des consoles absentes retirés de l'Info.plist.
+python3 -I "$ROOT/scripts/appstore_plist.py" "$PAYLOAD_APP/Info.plist"
 add_ads_keys "$PAYLOAD_APP"
 add_appstore_resources "$PAYLOAD_APP" ios-arm64
 # Identifiants du compte AdMob (secrets/, hors du dépôt, jamais affichés) ; sans eux, l'app garde les pubs d'essai.
@@ -244,6 +257,7 @@ if grep -aq "stikdebug" "$PAYLOAD_APP/Info.plist" || grep -aq "stikdebug://" "$P
   echo "!!! L'adresse « stikdebug » est encore dans l'app : version App Store refusée"
   exit 1
 fi
+check_app "$PAYLOAD_APP"
 strip -x "$PAYLOAD_APP/PlayTendo" >> "$LOG" 2>&1
 for fw in "$PAYLOAD_APP"/Frameworks/*.framework; do
   strip -x "$fw/$(basename "$fw" .framework)" >> "$LOG" 2>&1

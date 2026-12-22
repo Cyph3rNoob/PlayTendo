@@ -1,3 +1,5 @@
+// Absent de la version App Store (PLAYTENDO_APPSTORE).
+#if !PLAYTENDO_APPSTORE
 #import "PTDolphinEngine.h"
 #import "PTRumble.h"
 #import <dlfcn.h>
@@ -252,3 +254,4 @@ static void PTDolphinRumble(int pad, double strength) {
 }
 
 @end
+#endif

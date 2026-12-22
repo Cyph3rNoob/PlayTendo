@@ -92,7 +92,7 @@ struct SkinInfo: Equatable {
         let lower = identifier.lowercased()
         guard lower.hasPrefix("com.rileytestut.delta.game.") || lower.hasPrefix("public.aoshuang.game."),
               let suffix = lower.split(separator: ".").last else { return nil }
-        let system: GameSystem? = switch suffix {
+        return switch suffix {
         case "nes": .nes
         case "snes": .snes
         case "n64": .n64
@@ -104,8 +104,6 @@ struct SkinInfo: Equatable {
         case "psp": .psp
         default: nil
         }
-        guard let system, system.isAvailable || (system == .gbc && GameSystem.gb.isAvailable) else { return nil }
-        return system
     }
 
     /// Console dont on règle le skin pour un jeu : Game Boy et Game Boy Color partagent les leurs.

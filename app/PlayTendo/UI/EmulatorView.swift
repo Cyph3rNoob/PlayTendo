@@ -23,8 +23,10 @@ struct EmulatorView: View {
     @State private var screensSwapped: Bool
     @State private var touchSize: DSTouchSize
     @State private var fillScreen: Bool
+#if !PLAYTENDO_APPSTORE
     /// Wii : Wiimote + Nunchuk ou manette GameCube (choix retenu par jeu).
     @State private var wiiController: DolphinSettings.WiiController
+#endif
     /// PS1 : lissage des bords, fait par l'écran de jeu (filtre FXAA de PlayTendo).
     @AppStorage(PS1Settings.smoothingKey) private var ps1Smoothing = PS1Settings.Smoothing.off.rawValue
     /// Filtre de l'image (FilterSettings), gardé pour chaque console : net ou lissé (consoles 2D), ou un shader slang
@@ -52,8 +54,12 @@ struct EmulatorView: View {
         FilterSettings.migrate(game.system)
         _screenFilter = AppStorage(wrappedValue: FilterSettings.Filter.sharp.rawValue, FilterSettings.key(for: game.system))
         _shaderID = AppStorage(wrappedValue: "", ShaderLibrary.key(for: game.system))
+#if PLAYTENDO_APPSTORE
+        let variant: String? = nil
+#else
         _wiiController = State(initialValue: DolphinSettings.controller(for: game))
         let variant = game.system == .wii ? DolphinSettings.controller(for: game).rawValue : nil
+#endif
         _customPortrait = State(initialValue: .load(key: ControlCustomization.key(system: game.system, variant: variant,
                                                                                   landscape: false)))
         _customLandscape = State(initialValue: .load(key: ControlCustomization.key(system: game.system, variant: variant,
@@ -62,19 +68,27 @@ struct EmulatorView: View {
 
     /// Clé des boutons sur mesure (Wii : selon la manette choisie).
     private func customKey(landscape: Bool) -> String {
+#if PLAYTENDO_APPSTORE
+        ControlCustomization.key(system: game.system, variant: nil, landscape: landscape)
+#else
         ControlCustomization.key(system: game.system, variant: game.system == .wii ? wiiController.rawValue : nil,
                                  landscape: landscape)
+#endif
     }
 
     /// Commandes affichées : celles de la console, ou pour un jeu Wii la manette choisie.
     private var controls: ControlScheme {
+#if PLAYTENDO_APPSTORE
+        game.system.controls
+#else
         guard game.system == .wii else { return game.system.controls }
         return wiiController == .wiimote ? .wiimote : .gameCube
+#endif
     }
 
     /// PS2 avec une manette branchée : en paysage, l'image prend toute la hauteur (comme « Plein écran »), quel que
     /// soit le réglage Image (demandé le 2026-10-07). En portrait, elle prend déjà toute la largeur.
-    private var ps2FillsForController: Bool { game.system == .ps2 && gamepad.isConnected }
+    private var ps2FillsForController: Bool { game.system.isPS2 && gamepad.isConnected }
 
     private static let touchSizeKey = "tailleEcranTactileDS"
     /// Taille de l'image en paysage : consoles à stick (N64, PSP, PS2, GameCube, Wii, PS Vita), plein écran par défaut
@@ -144,7 +158,9 @@ struct EmulatorView: View {
             // Réglages › Clavier s'ouvrira sur les touches de cette console.
             UserDefaults.standard.set(controls.keyboardID, forKey: KeyCapture.consoleKey)
 #endif
+#if !PLAYTENDO_APPSTORE
             session.setWiimote(controls.isWiimote)
+#endif
             // RetroAchievements : reconnexion si elle avait échoué faute de réseau (pour les jeux suivants).
             Achievements.shared.reconnectIfNeeded()
             session.start()
@@ -427,8 +443,10 @@ struct EmulatorView: View {
         let swap: (() -> Void)? = controls.usesTouchScreen ? { swapScreens() } : nil
         let touch = Binding(get: { touchSize }, set: { setTouchSize($0) })
         let fill = Binding(get: { fillScreen }, set: { setFillScreen($0) })
+#if !PLAYTENDO_APPSTORE
         let wii = Binding(get: { wiiController }, set: { setWiiController($0) })
-        return PauseMenu(session: session,
+#endif
+        var menu = PauseMenu(session: session,
                          scheme: controls,
                          compact: landscape,
                          onResume: { closeMenu() },
@@ -440,11 +458,14 @@ struct EmulatorView: View {
                             ? fill : nil,
                          filter: FilterSettings.systems.contains(game.system) ? $screenFilter : nil,
                          shader: session.engineView == nil ? $shaderID : nil,
-                         wiiController: game.system == .wii ? wii : nil,
                          onEditControls: Self.hasTouchControls && !skinShown ? { editControls() } : nil,
                          skinChoice: skinChoice(),
                          nintendoPad: gamepad.isNintendoPad,
                          onGamepadMapping: { gamepad.mapping = $0 })
+#if !PLAYTENDO_APPSTORE
+        menu.wiiController = game.system == .wii ? wii : nil
+#endif
+        return menu
     }
 
     /// Menu pause › COMMANDES : skin de la console (nil si elle n'en a aucun, et sur Mac).
@@ -504,6 +525,7 @@ struct EmulatorView: View {
         UserDefaults.standard.set(fill, forKey: Self.fillScreenKey(for: game.system))
     }
 
+#if !PLAYTENDO_APPSTORE
     /// Wii : Wiimote + Nunchuk ou manette GameCube (choix retenu pour ce jeu).
     private func setWiiController(_ controller: DolphinSettings.WiiController) {
         guard controller != wiiController else { return }
@@ -519,6 +541,7 @@ struct EmulatorView: View {
         gamepad.nintendoLetters = controls.nintendoLetters
         gamepad.mapping = GamepadMapping.load(for: controls)
     }
+#endif
 
     private func openMenu() {
         guard !showingMenu, session.state == .running else { return }
@@ -606,8 +629,10 @@ private struct PauseMenu: View {
     /// Un seul choix à l'écran, « Filtre : … ».
     let filter: Binding<Int>?
     let shader: Binding<String>?
+#if !PLAYTENDO_APPSTORE
     /// Wii : manette utilisée (nil = réglage masqué).
-    let wiiController: Binding<DolphinSettings.WiiController>?
+    var wiiController: Binding<DolphinSettings.WiiController>? = nil
+#endif
     /// iPhone, iPad : mode édition des boutons à l'écran (nil sur Mac, et quand un skin est dessiné).
     let onEditControls: (() -> Void)?
     /// Skins de la console : liste, skin choisi (nil = boutons de PlayTendo), changement.
@@ -625,6 +650,7 @@ private struct PauseMenu: View {
     /// PSP : résolution et lissage des textures, choisis directement (gardés pour tous les jeux PSP).
     @AppStorage(PSPSettings.resolutionKey) private var resolution = PSPSettings.Resolution.x2.rawValue
     @AppStorage(PSPSettings.smoothingKey) private var smoothing = PSPSettings.Smoothing.off.rawValue
+#if !PLAYTENDO_APPSTORE
     /// PS2 : résolution et lissage des bords (gardés pour tous les jeux PS2).
     @AppStorage(PS2Settings.resolutionKey) private var ps2Resolution = PS2Settings.Resolution.x1.rawValue
     @AppStorage(PS2Settings.smoothingKey) private var ps2Smoothing = PS2Settings.Smoothing.off.rawValue
@@ -634,6 +660,7 @@ private struct PauseMenu: View {
     @AppStorage(DolphinSettings.smoothingKey) private var dolphinSmoothing = DolphinSettings.Smoothing.off.rawValue
     /// GameCube : écran large forcé (gardé pour tous ses jeux).
     @AppStorage(DolphinSettings.formatKey) private var dolphinFormat = DolphinSettings.Format.standard.rawValue
+#endif
     /// 3DS : résolution et lissage des textures (gardés pour tous ses jeux).
     @AppStorage(N3DSSettings.resolutionKey) private var n3dsResolution = N3DSSettings.Resolution.x1.rawValue
     @AppStorage(N3DSSettings.smoothingKey) private var n3dsSmoothing = N3DSSettings.Smoothing.off.rawValue
@@ -656,9 +683,10 @@ private struct PauseMenu: View {
     @State private var showingKeys = false
 #endif
 
-    private var isDolphin: Bool { session.game.system == .gameCube || session.game.system == .wii }
+    private var isDolphin: Bool { session.game.system.isDolphin }
     private var hasImageSettings: Bool {
-        [.psp, .ps2, .gameCube, .wii, .n3ds, .nds, .n64, .psx].contains(session.game.system) || session.game.system.isVita
+        let system = session.game.system
+        return [.psp, .n3ds, .nds, .n64, .psx].contains(system) || system.isPS2 || system.isDolphin || system.isVita
     }
     /// Vita3K n'a ni sauvegarde rapide, ni avance rapide, ni « recommencer » : seules les sauvegardes des jeux existent.
     /// Les boutons restent à leur place, éteints, pour que le menu ait la même forme pour toutes les consoles.
@@ -673,11 +701,19 @@ private struct PauseMenu: View {
 #endif
     }
 
+    private var hasWiiController: Bool {
+#if PLAYTENDO_APPSTORE
+        false
+#else
+        wiiController != nil
+#endif
+    }
+
     private var hasControlsBlock: Bool {
 #if os(macOS)
         true
 #else
-        wiiController != nil || onEditControls != nil || skinChoice != nil
+        hasWiiController || onEditControls != nil || skinChoice != nil
 #endif
     }
 
@@ -836,7 +872,9 @@ private struct PauseMenu: View {
         case .screens:
             screensSection
         case .controls:
+#if !PLAYTENDO_APPSTORE
             if let wiiController { wiiPicker(wiiController) }
+#endif
             if let skinChoice { skinButton(skinChoice) }
             if let onEditControls { editControlsButton(onEditControls) }
             gamepadButton
@@ -905,7 +943,9 @@ private struct PauseMenu: View {
             }
             if hasControlsBlock {
                 MenuBlock(title: tr("COMMANDES")) {
+#if !PLAYTENDO_APPSTORE
                     if let wiiController { wiiPicker(wiiController) }
+#endif
                     if let skinChoice { skinButton(skinChoice) }
                     if let onEditControls { editControlsButton(onEditControls) }
                     gamepadButton
@@ -966,6 +1006,7 @@ private struct PauseMenu: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
         }
+#if PLAYTENDO_VITA
         if !hasEngineExtras {
             Text(tr("PS Vita : seules les sauvegardes faites dans le jeu existent."))
                 .font(.caption)
@@ -973,6 +1014,7 @@ private struct PauseMenu: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
         }
+#endif
     }
 
     /// ×2 à ×5, la vitesse choisie cochée ; un choix la lance tout de suite.
@@ -1190,6 +1232,7 @@ private struct PauseMenu: View {
         }
     }
 
+#if !PLAYTENDO_APPSTORE
     private func wiiPicker(_ controller: Binding<DolphinSettings.WiiController>) -> some View {
         NeonSegments(title: tr("MANETTE"), detail: nil,
                      options: [(0, DolphinSettings.WiiController.wiimote.label),
@@ -1198,6 +1241,7 @@ private struct PauseMenu: View {
             pick { controller.wrappedValue = value == 0 ? .wiimote : .gameCube }
         }
     }
+#endif
 
     private var header: some View {
         VStack(spacing: 4) {
@@ -1233,6 +1277,7 @@ private struct PauseMenu: View {
     }
 
     @ViewBuilder private var consoleImageSettings: some View {
+#if !PLAYTENDO_APPSTORE
         if isDolphin {
             imageSettings(
                 resolution: NeonSegments(title: tr("RÉSOLUTION"),
@@ -1253,7 +1298,18 @@ private struct PauseMenu: View {
                         choose { dolphinFormat = value }
                     }
                     : nil)
-        } else if session.game.system == .n64 {
+        } else if session.game.system == .ps2 {
+            ps2ImageSettings
+        } else {
+            libretroImageSettings
+        }
+#else
+        libretroImageSettings
+#endif
+    }
+
+    @ViewBuilder private var libretroImageSettings: some View {
+        if session.game.system == .n64 {
             imageSettings(
                 resolution: NeonSegments(title: tr("RÉSOLUTION"),
                                          detail: (N64Settings.Resolution(rawValue: n64Resolution) ?? .x2)
@@ -1315,27 +1371,6 @@ private struct PauseMenu: View {
                         choose { dsResolution = value }
                     }
                 })
-        } else if session.game.system == .ps2 {
-            imageSettings(
-                resolution: NeonSegments(title: tr("RÉSOLUTION"),
-                                         detail: (PS2Settings.Resolution(rawValue: ps2Resolution) ?? .x1).detail,
-                                         options: PS2Settings.Resolution.allCases.map { ($0.rawValue, $0.label) },
-                                         selection: ps2Resolution) { value in
-                    choose { ps2Resolution = value }
-                },
-                smoothing: NeonSegments(title: tr("LISSAGE"), detail: nil,
-                                        options: PS2Settings.Smoothing.allCases.map { ($0.rawValue, $0.label) },
-                                        selection: ps2Smoothing) { value in
-                    choose { ps2Smoothing = value }
-                },
-                format: NeonSegments(title: tr("FORMAT"),
-                                     // 16:9 choisi mais image restée en 4:3 : ce jeu n'a pas de correctif écran large.
-                                     detail: ps2Format == PS2Settings.Format.wide.rawValue && session.aspectRatio < 1.5
-                                        ? tr("reste en 4:3") : nil,
-                                     options: PS2Settings.Format.allCases.map { ($0.rawValue, $0.label) },
-                                     selection: ps2Format) { value in
-                    choose { ps2Format = value }
-                })
         } else {
             imageSettings(
                 resolution: NeonSegments(title: tr("RÉSOLUTION"),
@@ -1351,6 +1386,31 @@ private struct PauseMenu: View {
                 })
         }
     }
+
+#if !PLAYTENDO_APPSTORE
+    @ViewBuilder private var ps2ImageSettings: some View {
+        imageSettings(
+            resolution: NeonSegments(title: tr("RÉSOLUTION"),
+                                     detail: (PS2Settings.Resolution(rawValue: ps2Resolution) ?? .x1).detail,
+                                     options: PS2Settings.Resolution.allCases.map { ($0.rawValue, $0.label) },
+                                     selection: ps2Resolution) { value in
+                choose { ps2Resolution = value }
+            },
+            smoothing: NeonSegments(title: tr("LISSAGE"), detail: nil,
+                                    options: PS2Settings.Smoothing.allCases.map { ($0.rawValue, $0.label) },
+                                    selection: ps2Smoothing) { value in
+                choose { ps2Smoothing = value }
+            },
+            format: NeonSegments(title: tr("FORMAT"),
+                                 // 16:9 choisi mais image restée en 4:3 : ce jeu n'a pas de correctif écran large.
+                                 detail: ps2Format == PS2Settings.Format.wide.rawValue && session.aspectRatio < 1.5
+                                    ? tr("reste en 4:3") : nil,
+                                 options: PS2Settings.Format.allCases.map { ($0.rawValue, $0.label) },
+                                 selection: ps2Format) { value in
+                choose { ps2Format = value }
+            })
+    }
+#endif
 
     /// `resolution` : premier réglage ; `smoothing` : second (le format pour la N64) ; `format` : troisième (PS2).
     @ViewBuilder private func imageSettings(resolution resolutionPicker: NeonSegments,
@@ -1376,9 +1436,17 @@ private struct PauseMenu: View {
         pick(change)
         // PS Vita : retenue pour le prochain lancement (EmulatorSession la donne au moteur avant chaque démarrage).
         if session.game.system.isVita { return }
+#if !PLAYTENDO_APPSTORE
         if isDolphin {
             session.applyDolphinImage()
-        } else if session.game.system == .n3ds {
+            return
+        }
+        if session.game.system == .ps2 {
+            session.applyPS2Image()
+            return
+        }
+#endif
+        if session.game.system == .n3ds {
             session.applyOptions(N3DSSettings.coreOptions)
         } else if session.game.system == .nds {
             session.applyOptions(DSSettings.coreOptions)
@@ -1387,8 +1455,6 @@ private struct PauseMenu: View {
             session.requestCoreReload()
         } else if session.game.system == .psx {
             session.applyOptions(PS1Settings.coreOptions)
-        } else if session.game.system == .ps2 {
-            session.applyPS2Image()
         } else {
             session.applyOptions(PSPSettings.coreOptions)
         }

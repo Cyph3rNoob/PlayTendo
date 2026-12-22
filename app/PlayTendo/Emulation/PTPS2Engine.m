@@ -1,3 +1,5 @@
+// Absent de la version App Store (PLAYTENDO_APPSTORE).
+#if !PLAYTENDO_APPSTORE
 #import "PTPS2Engine.h"
 #import "PTRumble.h"
 #import <dlfcn.h>
@@ -245,3 +247,4 @@ static void PTPS2Vibration(unsigned int pad, float large, float small) {
 }
 
 @end
+#endif

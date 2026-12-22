@@ -1,3 +1,5 @@
+#if !PLAYTENDO_APPSTORE
+// Absent de la version App Store (PLAYTENDO_APPSTORE) : console ou fonction qu'elle n'a pas.
 import SwiftUI
 
 /// Mode turbo (JIT) : la PSP, la PS2, la GameCube/Wii et la 3DS traduisent leur code en instructions de l'iPhone au
@@ -210,3 +212,4 @@ final class JITManager: ObservableObject {
         }.value
     }
 }
+#endif

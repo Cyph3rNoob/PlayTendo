@@ -185,8 +185,13 @@ static void PTLoginDone(int result, const char *message, rc_client_t *client, vo
             @"NES": @(RC_CONSOLE_NINTENDO), @"SNES": @(RC_CONSOLE_SUPER_NINTENDO), @"N64": @(RC_CONSOLE_NINTENDO_64),
             @"GB": @(RC_CONSOLE_GAMEBOY), @"GBC": @(RC_CONSOLE_GAMEBOY_COLOR), @"GBA": @(RC_CONSOLE_GAMEBOY_ADVANCE),
             @"DS": @(RC_CONSOLE_NINTENDO_DS), @"PS1": @(RC_CONSOLE_PLAYSTATION), @"PSP": @(RC_CONSOLE_PSP),
-            @"PS2": @(RC_CONSOLE_PLAYSTATION_2), @"GC": @(RC_CONSOLE_GAMECUBE), @"Wii": @(RC_CONSOLE_WII),
         };
+#if !PLAYTENDO_APPSTORE
+        NSMutableDictionary *all = [consoles mutableCopy];
+        [all addEntriesFromDictionary:@{ @"PS2": @(RC_CONSOLE_PLAYSTATION_2), @"GC": @(RC_CONSOLE_GAMECUBE),
+                                         @"Wii": @(RC_CONSOLE_WII) }];
+        consoles = all;
+#endif
     });
     return consoles[system].unsignedIntValue;
 }

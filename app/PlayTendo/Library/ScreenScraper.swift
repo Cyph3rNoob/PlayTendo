@@ -51,10 +51,14 @@ enum ScreenScraper {
         case .nds: 15
         case .n3ds: 17
         case .psx: 57
+#if !PLAYTENDO_APPSTORE
         case .ps2: 58
+#endif
         case .psp: 61
+#if !PLAYTENDO_APPSTORE
         case .gameCube: 13
         case .wii: 16
+#endif
 #if PLAYTENDO_VITA
         case .vita: 62
 #endif
@@ -143,8 +147,8 @@ enum ScreenScraper {
 
     private static func romType(_ system: GameSystem) -> String {
         switch system {
-        case .psx, .ps2, .psp, .gameCube, .wii: "iso"
-        default: system.isVita ? "dossier" : "rom"
+        case .psx, .psp: "iso"
+        default: system.isPS2 || system.isDolphin ? "iso" : system.isVita ? "dossier" : "rom"
         }
     }
 

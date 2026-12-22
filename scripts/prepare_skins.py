@@ -11,10 +11,15 @@ Pour chaque `.deltaskin` / `.manicskin` :
 - `.apercu-playtendo.png` : aperçu de la liste (Réglages › Skins), fait par `sips` ;
 - `.credit-playtendo.json` : nom affiché et auteur, lus dans `skins-integres/auteurs.json`
   (`{"<archive>": {"nom": "…", "auteur": "…"}}`) — leurs licences exigent de créditer l'auteur.
+
+Version App Store (PLAYTENDO_APPSTORE dans SWIFT_ACTIVE_COMPILATION_CONDITIONS, donné par Xcode à la phase) : les
+skins qui portent une marque (Nintendo, Game Boy, Sony, PSP… : règle 5.2.1 d'Apple) sont laissés de côté
+(`APPSTORE_EXCLUDED`, vérifiés à l'œil le 2026-12-22 sur toutes leurs images).
 """
 from __future__ import annotations
 
 import json
+import os
 import pathlib
 import re
 import shutil
@@ -27,6 +32,12 @@ SOURCE = ROOT / "skins-integres"
 IMAGES = {".pdf", ".png", ".jpg", ".jpeg"}
 MAX_FILES = 300
 MAX_SIZE = 64 * 1024 * 1024
+# Skins avec un logo ou un nom de marque dessiné dessus : jamais dans la version App Store.
+APPSTORE_EXCLUDED = {
+    "R3BEL [CRT PORTABLE] [NES] [iPhone].deltaskin",   # « NINTENDO ENTERTAINMENT SYSTEM »
+    "R3BEL [OG PRETENDO] [NF] [GB] [v1.0].deltaskin",  # « GAME BOY », logo Nintendo
+    "psp-higloss-pianoblack.manicskin",                # logo SONY (version sans SONY : …-sanslogo.manicskin)
+}
 
 
 def safe_name(identifier: str) -> str:
@@ -127,6 +138,12 @@ def main() -> int:
     if not archives:
         print("Skins intégrés : aucun (dossier skins-integres absent ou vide)")
         return 0
+    conditions = os.environ.get("SWIFT_ACTIVE_COMPILATION_CONDITIONS", "").split()
+    if "PLAYTENDO_APPSTORE" in conditions:
+        excluded = [a for a in archives if a.name in APPSTORE_EXCLUDED]
+        archives = [a for a in archives if a.name not in APPSTORE_EXCLUDED]
+        if excluded:
+            print(f"Skins intégrés : version App Store, {len(excluded)} skin(s) avec une marque écarté(s)")
     credits_file = SOURCE / "auteurs.json"
     credits = json.loads(credits_file.read_text(encoding="utf-8")) if credits_file.is_file() else {}
     destination.mkdir(parents=True)

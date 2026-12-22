@@ -462,16 +462,26 @@ Le « stable » du buildbot RetroArch est recompilé en continu : ce n'est pas u
 - `zsh scripts/build_appstore.sh` → `PlayTendo-AppStore.ipa` (compilation à part dans `build/xcode-appstore`, droits
   `app/PlayTendo-AppStore.entitlements` : sans `get-task-allow`). Réglages du projet `PLAYTENDO_APPSTORE_CONDITION` /
   `_DEFINE` (vides par défaut), Vita retirée (`PLAYTENDO_VITA=0`). L'app normale n'est pas touchée.
-- Sans PS2, GameCube, Wii ni PS Vita (`displayOrder` ; la phase « Embed cores » saute PS2Core et DolphinCore) ;
-  `GameSystem.detect` ne rend que les consoles présentes (`isAvailable`), `detectAny` toutes : l'import refuse un jeu
-  d'une console absente (`ImportResult.unavailableConsole`, rien n'est copié), le cache `consoles.json` garde la vraie
-  console et filtre à la lecture (les deux versions s'installent l'une par-dessus l'autre), `removeVitaLeftovers`
-  n'est pas appelé.
-- Aucun JIT : `PTJIT.m` réduit à des fonctions vides (ni csops, ni SecTask, ni mémoire exécutable),
-  `JITManager.benefits` toujours faux, page Turbo des réglages, panneau turbo, carte de la présentation et section
-  d'À propos retirées ; 3DS `citra_use_cpu_jit`/`citra_use_shader_jit` = disabled ; PSP sur IR.
-  `LSApplicationQueriesSchemes` retiré de l'Info.plist par le script, qui vérifie l'absence des trois moteurs et de
-  « stikdebug:// ».
+- Sans PS2, GameCube, Wii ni PS Vita, **retirés à la compilation** (refus de la 1.1 le 2026-12-17, règle 5.6 :
+  « fonctions cachées » — textes StikDebug/JIT/PS2… encore dans le binaire, page turbo de la présentation atteignable
+  en glissant, site qui annonçait une « version complète »). Règle : rien de la version complète dans le binaire App
+  Store, sous `#if !PLAYTENDO_APPSTORE` (Swift) / `#if !PLAYTENDO_APPSTORE` (Objective-C, toujours défini, 0 ou 1).
+  Cas `GameSystem.ps2/gameCube/wii` et `ControlScheme.playStation2/gameCube/wiimote` absents ; tester par
+  `isPS2`, `isDolphin`, `isPlayStation2`, `isGameCube`, `isWiimote` (faux en App Store) plutôt que par le cas. Exclus
+  en entier : `JITManager`, `PS2BIOS`, `PS2Settings`, `DolphinSettings`, `PTPS2Engine.m`, `PTDolphinEngine.m` (et leurs
+  imports du pont), `Paths.ps2Engine/dolphinEngine`. `GameSystem.detect` : un seul chemin ; un disque d'une console
+  absente → nil → « format non reconnu » (plus de message « console absente »). `DetectionCache` porte l'`edition`
+  (liste des consoles) : cache d'une autre version ignoré. Tables de traduction : `common` + `fullEdition` (vide en
+  App Store), une entrée va dans `fullEdition` si sa clé ou sa valeur contient un mot interdit.
+  Contrôles : `python3 -I scripts/check_appstore_text.py` (sources, `#if` évalués comme la compilation App Store) et
+  `… check_appstore_text.py <app>` (programme, Info.plist, fichiers ; textes de rcheevos et « IR JIT » permis) lancé
+  par `build_appstore.sh` (sim, envoi, IPA) : échec = rien n'est installé ni envoyé. `scripts/appstore_plist.py`
+  retire de l'Info.plist `LSApplicationQueriesSchemes` et les extensions GameCube/Wii/Vita. « Embed cores » retire
+  `Bases/PS2|GameCube|Wii.tsv` ; `prepare_skins.py` écarte les skins à logo de marque (`APPSTORE_EXCLUDED`, garde-fou :
+  les 3 cités ont été retirés de `skins-integres/` ; tout nouveau skin intégré : vérifier ses images, aucun logo). Page du site propre à cette version :
+  `vitrine/app-store/` (adresse de support de la fiche) ; réponse à l'examinateur : `appstore/reponse-examinateur-1.2.md`.
+- Aucun JIT : `PTJIT.m` réduit à des fonctions vides (ni csops, ni SecTask, ni mémoire exécutable) ; 3DS
+  `citra_use_cpu_jit`/`citra_use_shader_jit` = disabled ; PSP sur IR (« IR JIT » = nom de l'interpréteur de PPSSPP).
 - Achat « Retirer les pubs » (`Support/AdFree.swift`, StoreKit 2, non consommable `com.playtendo.app.removeads`, à
   créer dans App Store Connect) : `isAdFree` relu dans `Transaction.currentEntitlements` à chaque lancement (copie
   `pubsRetirees` pour le premier affichage), `Transaction.updates` écouté dès l'ouverture (`PlayTendoApp.init`),
@@ -595,9 +605,12 @@ Le « stable » du buildbot RetroArch est recompilé en continu : ce n'est pas u
   jeux ; lien « Trouver des skins sur DeltaStyles » vers deltastyles.com) ; « Ouvrir avec PlayTendo » (types `com.playtendo.deltaskin`/`manicskin` de l'Info.plist) → `importOpened`, alerte
   dans `PlayTendoApp`. Skins intégrés : archives et captures de licence
   (« Other creators may modify and share… credit ») dans `skins-integres/` (ignoré par git), avec `auteurs.json`
-  (`{"<archive>": {"nom", "auteur"}}`) : NES CRT Portable et GB/C OG Pretendo (R3BEL) ; SNES Pocket, Ultra64 C-Stick,
-  Atomic Advance, Atomic NDS 2 Jungle Green, New Atomic 3DS XL, DualShocked Gray, PSP Hi-Gloss Piano Black
-  (starvingartist). La phase « Embed cores » (iOS) lance `scripts/prepare_skins.py <Resources>/Skins` : archives
+  (`{"<archive>": {"nom", "auteur"}}`) : Solo Plastic NES Coffee et GBC Teal (aphaits) ; SNES Pocket, Ultra64 C-Stick, Atomic
+  Advance, Atomic NDS 2 Jungle Green, New Atomic 3DS XL, DualShocked Gray, PSP Hi-Gloss Piano Black (starvingartist).
+  NES CRT Portable et GB/C OG Pretendo (R3BEL, logos Nintendo) retirés le 2026-12-22 ; PSP Hi-Gloss remplacé par
+  `psp-higloss-pianoblack-sanslogo.manicskin` : « SONY » effacé des deux images de fond (fond recréé ligne par ligne
+  entre les pixels voisins, seuls ces pixels changés ; licence : modification permise avec crédit), logo « PSP » gardé
+  (son choix). La phase « Embed cores » (iOS) lance `scripts/prepare_skins.py <Resources>/Skins` : archives
   ouvertes (mêmes filtres que l'import), aperçu par `sips`, `.credit-playtendo.json` ; sans `skins-integres/`, app
   sans skin intégré. `Entry.name`/`author` (nom de `auteurs.json`), « par <auteur> » dans Réglages › Skins,
   `bundledCredits` dans À propos › Crédits. Un skin importé du même identifiant passe avant l'intégré.

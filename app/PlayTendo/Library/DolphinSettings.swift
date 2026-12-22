@@ -1,3 +1,5 @@
+#if !PLAYTENDO_APPSTORE
+// Absent de la version App Store (PLAYTENDO_APPSTORE) : console ou fonction qu'elle n'a pas.
 import Foundation
 
 /// Image de la GameCube et de la Wii, réglée dans le menu pause et gardée pour tous leurs jeux ; manette des
@@ -72,3 +74,4 @@ enum DolphinSettings {
         UserDefaults.standard.set(controller.rawValue, forKey: controllerKey(for: game))
     }
 }
+#endif

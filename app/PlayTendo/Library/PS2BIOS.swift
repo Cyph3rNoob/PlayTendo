@@ -1,3 +1,5 @@
+#if !PLAYTENDO_APPSTORE
+// Absent de la version App Store (PLAYTENDO_APPSTORE) : console ou fonction qu'elle n'a pas.
 import Foundation
 
 /// BIOS PS2 de l'utilisateur (Réglages › BIOS et firmwares) : ceux du dossier BIOS, leur région et leur version lues dans le
@@ -170,3 +172,4 @@ enum PS2BIOS {
         return url
     }
 }
+#endif

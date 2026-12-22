@@ -28,22 +28,24 @@ enum Cheats {
     /// Consoles dont le moteur applique les codes : moteurs libretro (retro_cheat_set ; la 3DS par une retouche
     /// d'Azahar), PS2 (fichier .pnach) et GameCube, Wii (Dolphin). Pas la PS Vita : Vita3K n'a pas de codes.
     static func supported(_ system: GameSystem) -> Bool {
-        [.nes, .snes, .gb, .gbc, .gba, .n64, .psx, .nds, .psp, .n3ds, .ps2, .gameCube, .wii].contains(system)
+        [.nes, .snes, .gb, .gbc, .gba, .n64, .psx, .nds, .psp, .n3ds].contains(system) || system.isPS2 || system.isDolphin
     }
 
     /// GameCube, Wii : il faut dire si le code est Action Replay ou Gecko.
     static func hasKinds(_ system: GameSystem) -> Bool {
-        system == .gameCube || system == .wii
+        system.isDolphin
     }
 
     /// Formats acceptés, montrés sous le champ du code.
     static func formats(for system: GameSystem, kind: Cheat.Kind? = nil) -> String {
         switch system {
         case .n3ds: return tr("Gateway (Action Replay 3DS), par paires (ex. 12345678 00000063).")
+#if !PLAYTENDO_APPSTORE
         case .ps2: return tr("Lignes .pnach (patch=1,EE,…) ou codes RAW non chiffrés, par paires (ex. 2034A6B8 0000270F). Les codes chiffrés (CodeBreaker, Action Replay MAX) ne marchent pas : prends leur version RAW.")
         case .gameCube, .wii:
             return kind == .gecko ? tr("Gecko, par paires (ex. 04123456 00000063).")
                                   : tr("Action Replay chiffré (ex. 0QR2-KK7T-1DC4X) ou en clair, par paires.")
+#endif
         default: break
         }
         return switch system {
@@ -64,6 +66,7 @@ enum Cheats {
         cheats.filter(\.enabled).flatMap { parts(of: $0.code, system: system, kind: $0.kind) ?? [] }
     }
 
+#if !PLAYTENDO_APPSTORE
     /// PS2 : le fichier .pnach des codes activés (vide : aucun).
     static func pnach(for cheats: [Cheat]) -> String {
         engineCodes(for: cheats, system: .ps2).joined(separator: "\n")
@@ -79,15 +82,18 @@ enum Cheats {
         }
         return (codes(.actionReplay), codes(.gecko))
     }
+#endif
 
     /// Morceaux à envoyer au moteur pour ce code (un appel à retro_cheat_set chacun), ou nil si ce n'est pas un format
     /// de la console. Le texte collé peut tenir sur plusieurs lignes, avec des espaces ou des « + » entre les morceaux.
     static func parts(of code: String, system: GameSystem, kind: Cheat.Kind? = nil) -> [String]? {
+#if !PLAYTENDO_APPSTORE
         switch system {
         case .ps2: return pnachLines(code).map { [$0] }
         case .gameCube, .wii: return dolphinLines(code, kind: kind ?? .actionReplay).map { [$0] }
         default: break
         }
+#endif
         var text = code
         if system == .psp {
             // CWCheat : « _S », « _G », « _C0 Nom » donnent le jeu et le nom du code ; les codes sont après « _L »
@@ -129,8 +135,10 @@ enum Cheats {
             // Azahar (codes Gateway) : une paire par ligne.
             return pairs(tokens, first: "[0-9A-Fa-f]{8}", second: "[0-9A-Fa-f]{8}")?
                 .map { pairLines($0) }
+#if !PLAYTENDO_APPSTORE
         default:
             return nil
+#endif
         }
     }
 
@@ -140,6 +148,7 @@ enum Cheats {
         return stride(from: 0, to: tokens.count, by: 2).map { "\(tokens[$0]) \(tokens[$0 + 1])" }.joined(separator: "\n")
     }
 
+#if !PLAYTENDO_APPSTORE
     /// PS2 : lignes .pnach gardées telles quelles, paires RAW mises au format .pnach (écriture « extended », comme
     /// PCSX2 pour les codes RAW) ; titres « [Nom] », commentaires et lignes d'infos ignorés. Nil si une ligne n'est
     /// ni l'un ni l'autre.
@@ -180,6 +189,7 @@ enum Cheats {
         }
         return pairs(tokens, first: "[0-9A-F]{8}", second: "[0-9A-F]{8}").map { pairLines($0[0]) }
     }
+#endif
 
     /// Codes en paires « adresse valeur » (GameShark, Action Replay, CWCheat) : envoyés d'un bloc, séparés par une
     /// seule espace (PCSX-ReARMed compte les séparateurs pour retrouver les paires).

@@ -81,6 +81,7 @@ extension ExternalEngine {
     func setSecondPlayer(_ connected: Bool) {}
 }
 
+#if !PLAYTENDO_APPSTORE
 extension PTPS2Engine: ExternalEngine {
     var engineState: ExternalEngineState {
         switch state {
@@ -197,6 +198,7 @@ extension PTDolphinEngine: ExternalEngine {
         return ratio > 0.5 && ratio < 4 ? CGFloat(ratio) : nil
     }
 }
+#endif
 
 #if PLAYTENDO_VITA
 extension PTVitaEngine: ExternalEngine {

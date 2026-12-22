@@ -12,16 +12,20 @@ struct LibraryView: View {
 #endif
     @EnvironmentObject private var library: GameLibrary
     @EnvironmentObject private var metadata: GameMetadata
+#if !PLAYTENDO_APPSTORE
     @EnvironmentObject private var jit: JITManager
+#endif
     @State private var importing = false
     /// Sélecteur de fichiers ouvert pour la jaquette de ce jeu (sinon : jeux à ajouter). Un seul sélecteur pour les
     /// deux : sur Mac, un second, posé plus bas dans la vue, ne s'ouvrait pas.
     @State private var coverFileGame: Game?
     @State private var showingAbout = false
     @State private var showingSettings = false
+#if !PLAYTENDO_APPSTORE
     /// Jeu qui attend l'activation du JIT avant de démarrer.
     @State private var waitingForJIT: Game?
     @State private var jitFailure: JITFailure?
+#endif
     @State private var playing: Game?
     @State private var search = ""
     @State private var filter: GameSystem?
@@ -159,7 +163,7 @@ struct LibraryView: View {
         .onChange(of: library.gameToLaunch) { _, game in
             guard let game else { return }
             library.gameToLaunch = nil
-            guard playing == nil, waitingForJIT == nil, welcomeSeen >= WelcomeView.version else { return }
+            guard playing == nil, !waitingForTurbo, welcomeSeen >= WelcomeView.version else { return }
             showingSettings = false
             showingAbout = false
             play(game)
@@ -185,6 +189,7 @@ struct LibraryView: View {
         .sheet(isPresented: $showingSettings) {
             SettingsView()
         }
+#if !PLAYTENDO_APPSTORE
         .overlay {
             if let game = waitingForJIT {
                 JITActivationView(status: jit.status) {
@@ -207,6 +212,7 @@ struct LibraryView: View {
         } message: { failure in
             Text(failure.message)
         }
+#endif
         .alert(tr("Supprimer ce jeu ?"), isPresented: Binding(get: { gameToDelete != nil }, set: { if !$0 { gameToDelete = nil } }),
                presenting: gameToDelete) { game in
 #if PLAYTENDO_VITA
@@ -312,7 +318,19 @@ struct LibraryView: View {
 #endif
     }
 
+    /// Une partie attend l'activation du mode turbo.
+    private var waitingForTurbo: Bool {
+#if PLAYTENDO_APPSTORE
+        false
+#else
+        waitingForJIT != nil
+#endif
+    }
+
     private func play(_ game: Game) {
+#if PLAYTENDO_APPSTORE
+        launch(game)
+#else
         guard JITManager.benefits(game.system), jit.method != .off, !jit.isActive else {
             launch(game)
             return
@@ -336,6 +354,7 @@ struct LibraryView: View {
                 }
             }
         }
+#endif
     }
 
     private func launch(_ game: Game) {
@@ -971,6 +990,11 @@ private struct CardPressStyle: ButtonStyle {
 }
 
 private struct EmptyLibraryView: View {
+#if PLAYTENDO_APPSTORE
+    private static let homeConsoles: [GameSystem] = [.nes, .snes, .n64]
+#else
+    private static let homeConsoles: [GameSystem] = [.nes, .snes, .n64, .gameCube, .wii]
+#endif
     let onImport: () -> Void
 
     private var hint: String {
@@ -1009,9 +1033,9 @@ private struct EmptyLibraryView: View {
             .buttonStyle(.plain)
 
             VStack(spacing: 8) {
-                // Seulement les consoles de cette version (la version App Store n'a ni GameCube ni Wii).
-                HStack(spacing: 8) { ForEach([GameSystem.nes, .snes, .n64, .gameCube, .wii].filter(\.isAvailable)) { SystemBadge(system: $0) } }
-                HStack(spacing: 8) { ForEach([GameSystem.gb, .gba, .nds, .n3ds].filter(\.isAvailable)) { SystemBadge(system: $0) } }
+                // Consoles de salon Nintendo, portables Nintendo, puis Sony (seulement celles de cette version).
+                HStack(spacing: 8) { ForEach(Self.homeConsoles) { SystemBadge(system: $0) } }
+                HStack(spacing: 8) { ForEach([GameSystem.gb, .gba, .nds, .n3ds]) { SystemBadge(system: $0) } }
                 HStack(spacing: 8) { ForEach(GameSystem.displayOrder.filter { $0.brand == .sony }) { SystemBadge(system: $0) } }
             }
             .padding(.top, 10)

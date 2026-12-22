@@ -83,13 +83,17 @@ enum BoxArt {
                                 band: (0.80, 0.05, 0.10), label: "NINTENDO 3DS", lightText: false)
         case .psx: return Look(style: .thick, aspect: 0.79, frontAspect: 1.0, spine: black, label: "PlayStation",
                                lightText: true)
+#if !PLAYTENDO_APPSTORE
         case .ps2: return Look(style: .keepCase, aspect: 0.51, frontAspect: 0.71, spine: (0.05, 0.05, 0.06),
                                label: "PlayStation 2", lightText: true)
+#endif
         case .psp: return Look(style: .keepCase, aspect: 0.45, frontAspect: 0.58, spine: black, label: "PSP", lightText: true)
+#if !PLAYTENDO_APPSTORE
         case .gameCube: return Look(style: .keepCase, aspect: 0.51, frontAspect: 0.70, spine: black,
                                     label: "NINTENDO GAMECUBE", lightText: true)
         case .wii: return Look(style: .keepCase, aspect: 0.51, frontAspect: 0.71, spine: (0.95, 0.95, 0.96), label: "Wii",
                                lightText: false)
+#endif
 #if PLAYTENDO_VITA
         case .vita: return Look(style: .keepCase, aspect: 0.51, frontAspect: 0.58, spine: (0.86, 0.87, 0.89),
                                 band: (0.15, 0.38, 0.80), label: "PS VITA", lightText: false)

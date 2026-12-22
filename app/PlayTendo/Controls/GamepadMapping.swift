@@ -101,9 +101,11 @@ extension ControlScheme {
         case .nintendo3DS: "3ds"
         case .playStation: "ps1"
         case .psp: "psp"
+#if !PLAYTENDO_APPSTORE
         case .playStation2: "ps2"
         case .gameCube: "gamecube"
         case .wiimote: "wii"
+#endif
 #if PLAYTENDO_VITA
         case .psVita: "vita"
 #endif
@@ -122,9 +124,11 @@ extension ControlScheme {
         case .nintendo3DS: "3DS"
         case .playStation: "PS1"
         case .psp: "PSP"
+#if !PLAYTENDO_APPSTORE
         case .playStation2: "PS2"
         case .gameCube: "GameCube"
         case .wiimote: "Wii"
+#endif
 #if PLAYTENDO_VITA
         case .psVita: "PS Vita"
 #endif
@@ -158,6 +162,7 @@ extension ControlScheme {
             targets = playStation + [("L1", .l), ("R1", .r), ("L2", .l2), ("R2", .r2), ("L3", .l3), ("R3", .r3), start, select]
         case .psp:
             targets = playStation + [("L", .l), ("R", .r), start, select]
+#if !PLAYTENDO_APPSTORE
         case .playStation2:
             targets = playStation + [("L1", .l), ("R1", .r), ("L2", .l2), ("R2", .r2), ("L3", .l3), ("R3", .r3), start, select]
         case .gameCube:
@@ -165,6 +170,7 @@ extension ControlScheme {
         case .wiimote:
             targets = [("A", .b), ("B", .a), ("1", .y), ("2", .x), ("−", .select), ("+", .start), ("HOME", .r3),
                        (tr("C (Nunchuk)"), .l), (tr("Z (Nunchuk)"), .l2), (tr("Secouer"), .r)]
+#endif
 #if PLAYTENDO_VITA
         case .psVita:
             targets = playStation + [("L", .l), ("R", .r), start, select]

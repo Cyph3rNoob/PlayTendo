@@ -18,10 +18,13 @@ enum ControlScheme {
     case nintendo3DS
     case playStation
     case psp
+#if !PLAYTENDO_APPSTORE
+    // Version App Store (PLAYTENDO_APPSTORE) : ni PS2, ni GameCube, ni Wii, absentes du code compilé.
     case playStation2
     case gameCube
     /// Wii : Wiimote + Nunchuk (le choix « GameCube » d'un jeu Wii prend `gameCube`).
     case wiimote
+#endif
 #if PLAYTENDO_VITA
     /// PS Vita : comme la PSP avec un stick droit ; toucher l'image = écran tactile avant.
     case psVita
@@ -36,30 +39,51 @@ enum ControlScheme {
 #endif
     }
 
+    /// PS2, GameCube, Wiimote (toujours faux dans la version App Store, qui ne les contient pas).
+    var isPlayStation2: Bool {
+#if PLAYTENDO_APPSTORE
+        false
+#else
+        self == .playStation2
+#endif
+    }
+
     var hasShoulders: Bool { ![.nes, .gameBoy].contains(self) }
-    var hasSecondShoulders: Bool { [.playStation, .playStation2, .nintendo3DS].contains(self) }
-    var hasFourFaceButtons: Bool { [.snes, .nintendoDS, .nintendo3DS, .playStation, .psp, .playStation2].contains(self) || isPSVita }
-    var usesPlayStationSymbols: Bool { [.playStation, .psp, .playStation2].contains(self) || isPSVita }
+    var hasSecondShoulders: Bool { [.playStation, .nintendo3DS].contains(self) || isPlayStation2 }
+    var hasFourFaceButtons: Bool { [.snes, .nintendoDS, .nintendo3DS, .playStation, .psp].contains(self) || isPlayStation2 || isPSVita }
+    var usesPlayStationSymbols: Bool { [.playStation, .psp].contains(self) || isPlayStation2 || isPSVita }
     var usesTouchScreen: Bool { self == .nintendoDS || self == .nintendo3DS }
     /// 3DS : écran du haut en 5:3 (400×240), celui du bas en 4:3 (320×240), centré sous lui dans l'image du moteur.
     var isNintendo3DS: Bool { self == .nintendo3DS }
     /// Stick analogique virtuel (N64, PSP, PS2, GameCube, Nunchuk de la Wii, PS Vita).
-    var hasAnalogStick: Bool { [.nintendo64, .psp, .playStation2, .gameCube, .wiimote, .nintendo3DS].contains(self) || isPSVita }
+    var hasAnalogStick: Bool { [.nintendo64, .psp, .nintendo3DS].contains(self) || isPlayStation2 || isGameCube || isWiimote || isPSVita }
     /// Second stick (droit) : PS2, PS Vita, stick C de la GameCube et de la New 3DS.
-    var hasRightStick: Bool { [.playStation2, .gameCube, .nintendo3DS].contains(self) || isPSVita }
+    var hasRightStick: Bool { self == .nintendo3DS || isPlayStation2 || isGameCube || isPSVita }
     /// À gauche, le stick en haut et une petite croix dessous (N64, GameCube, Wii, 3DS) ; sinon l'inverse.
-    var stickAboveDPad: Bool { [.nintendo64, .gameCube, .wiimote, .nintendo3DS].contains(self) }
-    var hasSelect: Bool { self != .nintendo64 && self != .gameCube }
+    var stickAboveDPad: Bool { [.nintendo64, .nintendo3DS].contains(self) || isGameCube || isWiimote }
+    var hasSelect: Bool { self != .nintendo64 && !isGameCube }
     /// N64 : gâchette Z et boutons C jaunes (envoyés au stick analogique droit).
     var isNintendo64: Bool { self == .nintendo64 }
     /// GameCube (et Wii, avec la manette GameCube) : gros A vert, B rouge, X et Y, gâchettes L, R et Z.
-    var isGameCube: Bool { self == .gameCube }
+    var isGameCube: Bool {
+#if PLAYTENDO_APPSTORE
+        false
+#else
+        self == .gameCube
+#endif
+    }
     /// Wiimote + Nunchuk : A, B, 1, 2, −, HOME, +, croix ; C et Z du Nunchuk, « secouer » ; on vise en touchant
     /// l'image du jeu.
-    var isWiimote: Bool { self == .wiimote }
+    var isWiimote: Bool {
+#if PLAYTENDO_APPSTORE
+        false
+#else
+        self == .wiimote
+#endif
+    }
     /// Toucher l'image du jeu sert de pointeur (Wiimote) ou d'écran tactile avant (PS Vita). La DS a son propre écran
     /// tactile (`usesTouchScreen`).
-    var usesPointer: Bool { self == .wiimote || isPSVita }
+    var usesPointer: Bool { isWiimote || isPSVita }
     /// En paysage, l'image peut prendre toute la hauteur avec les boutons par-dessus (menu pause › IMAGE › TAILLE) :
     /// toutes les consoles à un seul écran.
     var canFillScreen: Bool { !usesTouchScreen }
@@ -69,13 +93,11 @@ enum ControlScheme {
     /// GameCube, Wii et N64 ont leur A en bas, comme le A d'une manette Xbox : avec une manette Nintendo, chaque bouton
     /// fait plutôt la lettre écrite dessus, comme sur Switch Online (demandé le 2026-10-07).
     var nintendoLetters: NintendoLetters {
-        switch self {
         // A, B, X, Y du jeu (N64 : A et B seulement, ses boutons C sont sur le stick droit).
-        case .gameCube, .nintendo64: NintendoLetters(a: .b, b: .y, x: .a, y: .x)
+        if self == .nintendo64 || isGameCube { return NintendoLetters(a: .b, b: .y, x: .a, y: .x) }
         // A, B (la gâchette), 2 (bouton du haut de l'app), 1 (bouton de gauche).
-        case .wiimote: NintendoLetters(a: .b, b: .a, x: .x, y: .y)
-        default: .samePlace
-        }
+        if isWiimote { return NintendoLetters(a: .b, b: .a, x: .x, y: .y) }
+        return .samePlace
     }
 }
 
@@ -88,7 +110,11 @@ struct NintendoLetters: Equatable {
 }
 
 enum GameSystem: String, CaseIterable, Identifiable, Codable {
-    case nes, snes, n64, gb, gbc, gba, nds, n3ds, psx, psp, ps2, gameCube, wii
+    case nes, snes, n64, gb, gbc, gba, nds, n3ds, psx, psp
+#if !PLAYTENDO_APPSTORE
+    /// PS2, GameCube, Wii : absentes du code de la version App Store (PLAYTENDO_APPSTORE), moteurs qui exigent le JIT.
+    case ps2, gameCube, wii
+#endif
 #if PLAYTENDO_VITA
     /// PS Vita (Vita3K) : mise de côté le 2026-10-10 (rendu trop abîmé sur les puces Apple), remise le 2026-10-12
     /// (mémoire mappée : Gravity Rush jouable) ; seulement dans une app compilée avec elle (PLAYTENDO_VITA, par
@@ -100,7 +126,7 @@ enum GameSystem: String, CaseIterable, Identifiable, Codable {
 
     /// Consoles de salon : une deuxième manette y joue le joueur 2 (sur les consoles portables, elle joue aussi le
     /// joueur 1).
-    var supportsTwoPlayers: Bool { [.nes, .snes, .n64, .psx, .ps2, .gameCube, .wii].contains(self) }
+    var supportsTwoPlayers: Bool { [.nes, .snes, .n64, .psx].contains(self) || isPS2 || isDolphin }
 
     /// Console encore peu stable, signalée « EXPÉRIMENTAL » (filtre de la bibliothèque, À propos, présentation).
     var isExperimental: Bool { isVita }
@@ -111,6 +137,24 @@ enum GameSystem: String, CaseIterable, Identifiable, Codable {
         self == .vita
 #else
         false
+#endif
+    }
+
+    /// PS2 (toujours faux dans la version App Store, qui ne la contient pas).
+    var isPS2: Bool {
+#if PLAYTENDO_APPSTORE
+        false
+#else
+        self == .ps2
+#endif
+    }
+
+    /// GameCube ou Wii, moteur Dolphin (toujours faux dans la version App Store).
+    var isDolphin: Bool {
+#if PLAYTENDO_APPSTORE
+        false
+#else
+        self == .gameCube || self == .wii
 #endif
     }
 
@@ -126,9 +170,11 @@ enum GameSystem: String, CaseIterable, Identifiable, Codable {
         case .n3ds: "Nintendo 3DS"
         case .psx: "PlayStation"
         case .psp: "PlayStation Portable"
+#if !PLAYTENDO_APPSTORE
         case .ps2: "PlayStation 2"
         case .gameCube: "GameCube"
         case .wii: "Wii"
+#endif
 #if PLAYTENDO_VITA
         case .vita: "PlayStation Vita"
 #endif
@@ -147,20 +193,21 @@ enum GameSystem: String, CaseIterable, Identifiable, Codable {
         case .n3ds: "3DS"
         case .psx: "PS1"
         case .psp: "PSP"
+#if !PLAYTENDO_APPSTORE
         case .ps2: "PS2"
         case .gameCube: "GC"
         case .wii: "Wii"
+#endif
 #if PLAYTENDO_VITA
         case .vita: "Vita"
 #endif
         }
     }
 
-    var brand: Brand { [.psx, .psp, .ps2].contains(self) || isVita ? .sony : .nintendo }
+    var brand: Brand { [.psx, .psp].contains(self) || isPS2 || isVita ? .sony : .nintendo }
 
-    /// Extensions affichées dans la bibliothèque. Certaines servent à plusieurs consoles (« .iso » : PS1, PSP,
-    /// PS2, GameCube, Wii ; « .chd » : PS1, PS2 ; « .cso » : PSP, PS2 ; « .rvz »… : GameCube, Wii) :
-    /// `detect(_:)` tranche en lisant le disque.
+    /// Extensions affichées dans la bibliothèque. Certaines servent à plusieurs consoles (« .iso », « .chd »,
+    /// « .cso »…) : `detect(_:)` tranche en lisant le disque.
     var extensions: Set<String> {
         switch self {
         case .nes: ["nes", "fds", "unf", "unif"]
@@ -174,9 +221,11 @@ enum GameSystem: String, CaseIterable, Identifiable, Codable {
         case .n3ds: ["3ds", "cci", "cxi", "3dsx", "zcci", "zcxi", "z3dsx"]
         case .psx: Self.psxExtensions
         case .psp: Self.pspExtensions
+#if !PLAYTENDO_APPSTORE
         case .ps2: ["iso", "chd", "cso"]
         case .gameCube: ["iso", "gcm", "rvz", "wia", "ciso", "gcz"]
         case .wii: ["iso", "wbfs", "rvz", "wia", "ciso", "gcz"]
+#endif
 #if PLAYTENDO_VITA
         // Archive .vpk ; un dossier extrait d'une Vita (avec sce_sys/param.sfo) est aussi un jeu (GameLibrary).
         case .vita: ["vpk"]
@@ -206,8 +255,10 @@ enum GameSystem: String, CaseIterable, Identifiable, Codable {
         case .n3ds: "azahar"
         case .psx: "pcsx_rearmed"
         case .psp: "ppsspp"
+#if !PLAYTENDO_APPSTORE
         case .ps2: "PS2Core"
         case .gameCube, .wii: "DolphinCore"
+#endif
 #if PLAYTENDO_VITA
         case .vita: "VitaCore"
 #endif
@@ -225,8 +276,10 @@ enum GameSystem: String, CaseIterable, Identifiable, Codable {
         case .n3ds: "Azahar"
         case .psx: "PCSX-ReARMed"
         case .psp: "PPSSPP"
+#if !PLAYTENDO_APPSTORE
         case .ps2: "ARMSX2 (PCSX2)"
         case .gameCube, .wii: "DolphiniOS (Dolphin)"
+#endif
 #if PLAYTENDO_VITA
         case .vita: "Vita3K"
 #endif
@@ -246,9 +299,11 @@ enum GameSystem: String, CaseIterable, Identifiable, Codable {
         case .n3ds: "Nintendo - Nintendo 3DS"
         case .psx: "Sony - PlayStation"
         case .psp: "Sony - PlayStation Portable"
+#if !PLAYTENDO_APPSTORE
         case .ps2: "Sony - PlayStation 2"
         case .gameCube: "Nintendo - GameCube"
         case .wii: "Nintendo - Wii"
+#endif
 #if PLAYTENDO_VITA
         case .vita: "Sony - PlayStation Vita"
 #endif
@@ -268,9 +323,11 @@ enum GameSystem: String, CaseIterable, Identifiable, Codable {
         case .n3ds: "3DS"
         case .psx: "PS1"
         case .psp: "PSP"
+#if !PLAYTENDO_APPSTORE
         case .ps2: "PS2"
         case .gameCube: "GameCube"
         case .wii: "Wii"
+#endif
 #if PLAYTENDO_VITA
         case .vita: "Vita"
 #endif
@@ -288,11 +345,13 @@ enum GameSystem: String, CaseIterable, Identifiable, Codable {
         case .n3ds: .nintendo3DS
         case .psx: .playStation
         case .psp: .psp
+#if !PLAYTENDO_APPSTORE
         case .ps2: .playStation2
         case .gameCube: .gameCube
         // Wii : Wiimote + Nunchuk par défaut ; la manette GameCube se choisit par jeu dans le menu pause
         // (`DolphinSettings.controller(for:)`).
         case .wii: .wiimote
+#endif
 #if PLAYTENDO_VITA
         case .vita: .psVita
 #endif
@@ -349,7 +408,7 @@ enum GameSystem: String, CaseIterable, Identifiable, Codable {
             // Avec la réserve JIT de l'app : recompilation (JIT) ; sinon l'interpréteur « IR », le plus
             // rapide sans recompilation. Résolution et lissage des textures : réglages de l'utilisateur.
             [
-                "ppsspp_cpu_core": PTJITIsActive() ? "JIT" : "IR JIT",
+                "ppsspp_cpu_core": Self.pspCPUCore,
                 // iPhone : « opengl » = OpenGL ES. Mac : « auto » = l'OpenGL « core » que propose l'app (avec « opengl »,
                 // PPSSPP y demanderait l'ancien OpenGL, absent du Mac).
                 "ppsspp_backend": Self.pspBackend,
@@ -376,6 +435,15 @@ enum GameSystem: String, CaseIterable, Identifiable, Codable {
 #endif
     }
 
+    /// PSP : « IR JIT » est le nom que PPSSPP donne à son interpréteur IR (aucune recompilation).
+    private static var pspCPUCore: String {
+#if PLAYTENDO_APPSTORE
+        "IR JIT"
+#else
+        PTJITIsActive() ? "JIT" : "IR JIT"
+#endif
+    }
+
     private static var pspBackend: String {
 #if os(iOS)
         "opengl"
@@ -386,8 +454,6 @@ enum GameSystem: String, CaseIterable, Identifiable, Codable {
 
     /// Ordre d'affichage dans la bibliothèque et la présentation (choisi par l'utilisateur le 2026-10-07) : Nintendo de
     /// salon, portables Nintendo, puis Sony.
-    /// Version App Store (PLAYTENDO_APPSTORE) : sans la PS2, la GameCube ni la Wii, injouables sans JIT (la PS Vita en
-    /// est déjà absente : PLAYTENDO_VITA=0).
 #if PLAYTENDO_APPSTORE
     static let displayOrder: [GameSystem] = [.nes, .snes, .n64, .gb, .gbc, .gba, .nds, .n3ds, .psx, .psp]
 #elseif PLAYTENDO_VITA
@@ -409,30 +475,31 @@ enum GameSystem: String, CaseIterable, Identifiable, Codable {
         return displayOrder.first { $0.extensions.contains(ext) }
     }
 
-    /// Console présente dans cette version de l'app (toutes, sauf dans la version App Store).
-    var isAvailable: Bool { Self.displayOrder.contains(self) }
-
-    /// Console d'un fichier, seulement si elle est dans cette version de l'app (version App Store : un jeu PS2,
-    /// GameCube ou Wii n'est pas un jeu reconnu).
-    static func detect(_ url: URL) -> GameSystem? {
-        detectAny(url).flatMap { $0.isAvailable ? $0 : nil }
-    }
-
     /// Console d'un fichier : d'après l'extension, en lisant le début du fichier pour les
-    /// formats partagés entre consoles Sony. Même pour une console absente de cette version (message à l'import).
-    static func detectAny(_ url: URL) -> GameSystem? {
+    /// formats partagés entre consoles. Rien pour un format qu'aucune console de cette version ne lit.
+    static func detect(_ url: URL) -> GameSystem? {
         let ext = url.pathExtension.lowercased()
         switch ext {
         case "pbp":
             return pbpIsPlayStation1(url) ? .psx : .psp
         case "iso":
-            return isoSystem(url) ?? nintendoDiscSystem(url) ?? .psp
+            guard let volume = isoVolume(url) else {
+#if PLAYTENDO_APPSTORE
+                return .psp
+#else
+                return nintendoDiscSystem(url) ?? .psp
+#endif
+            }
+            return volume.system
+#if !PLAYTENDO_APPSTORE
         case "gcm", "rvz", "wia", "wbfs", "ciso", "gcz":
             return nintendoDiscSystem(url)
+#endif
         case "cso":
-            return CSOReader(url: url).flatMap { volumeSystem(ISO9660(reader: $0)) } ?? .psp
+            guard let volume = CSOReader(url: url).flatMap({ volumeKind(ISO9660(reader: $0)) }) else { return .psp }
+            return volume.system
         case "chd":
-            return chdIsDVD(url) ? .ps2 : .psx
+            return chdIsDVD(url) ? dvdSystem : .psx
         default:
             return forExtension(ext)
         }
@@ -450,23 +517,46 @@ enum GameSystem: String, CaseIterable, Identifiable, Codable {
         return magic.hasPrefix("PSISOIMG") || magic.hasPrefix("PSTITLEIMG")
     }
 
+    /// Disque Sony reconnu à son volume ISO 9660.
+    private enum SonyDisc {
+        case psx, psp, dvd
+
+        /// Disque « PLAYSTATION » de DVD (SYSTEM.CNF « BOOT2 ») : PS2, aucune console dans la version App Store.
+        var system: GameSystem? {
+            switch self {
+            case .psx: .psx
+            case .psp: .psp
+            case .dvd: dvdSystem
+            }
+        }
+    }
+
     /// Image .iso (secteurs de 2048 octets) ou brute (2352 octets).
-    private static func isoSystem(_ url: URL) -> GameSystem? {
-        ImageReader(url: url).flatMap { volumeSystem(ISO9660(reader: $0)) }
+    private static func isoVolume(_ url: URL) -> SonyDisc? {
+        ImageReader(url: url).flatMap { volumeKind(ISO9660(reader: $0)) }
     }
 
     /// Identifiant système du volume ISO 9660 : « PSP GAME », ou « PLAYSTATION » pour la PS1 comme pour la PS2.
-    /// Dans ce cas, SYSTEM.CNF tranche : « BOOT2 = cdrom0:\… » (PS2) ou « BOOT = cdrom:\… » (PS1).
-    private static func volumeSystem(_ iso: ISO9660) -> GameSystem? {
+    /// Dans ce cas, SYSTEM.CNF tranche : « BOOT2 = cdrom0:\… » (DVD) ou « BOOT = cdrom:\… » (PS1).
+    private static func volumeKind(_ iso: ISO9660) -> SonyDisc? {
         guard let volume = iso.reader.sectors(16, count: 1), volume.count == 2048,
               volume.subdata(in: 1..<6) == Data("CD001".utf8) else { return nil }
         let systemID = String(decoding: volume.subdata(in: 8..<40), as: UTF8.self)
         if systemID.hasPrefix("PSP GAME") { return .psp }
         guard systemID.hasPrefix("PLAYSTATION") else { return nil }
         guard let config = iso.file("SYSTEM.CNF") else { return .psx }
-        return String(decoding: config, as: UTF8.self).uppercased().contains("BOOT2") ? .ps2 : .psx
+        return String(decoding: config, as: UTF8.self).uppercased().contains("BOOT2") ? .dvd : .psx
     }
 
+    private static var dvdSystem: GameSystem? {
+#if PLAYTENDO_APPSTORE
+        nil
+#else
+        .ps2
+#endif
+    }
+
+#if !PLAYTENDO_APPSTORE
     /// Disque GameCube ou Wii, d'après les nombres magiques de son en-tête (ou le type d'un .gcz).
     private static func nintendoDiscSystem(_ url: URL) -> GameSystem? {
         if url.pathExtension.lowercased() == "gcz" {
@@ -478,6 +568,7 @@ enum GameSystem: String, CaseIterable, Identifiable, Codable {
         guard let header = GameIdentifier.nintendoDiscHeader(url) else { return nil }
         return GameIdentifier.isWiiDisc(header) ? .wii : .gameCube
     }
+#endif
 
     /// .chd : image de DVD (secteurs de 2048 octets) = PS2 ; image de CD (2352 + 96 octets) = PS1.
     /// (Les rares jeux PS2 sur CD en .chd sont donc vus comme PS1 : les mettre en .iso.)
@@ -500,6 +591,7 @@ enum GameSystem: String, CaseIterable, Identifiable, Codable {
         "gba_bios.bin", "gb_bios.bin", "gbc_bios.bin", "sgb_bios.bin", "disksys.rom",
     ]
 
+#if !PLAYTENDO_APPSTORE
     /// BIOS PS2 (noms variés, « SCPH-70004_BIOS_V12_EUR_200.BIN »…) : reconnu à son contenu. Un BIOS PS2
     /// fait 4 Mo (8 Mo pour certains modèles) et commence par le répertoire « RESET » / « ROMDIR » de sa ROM.
     static func isPS2BIOS(_ url: URL) -> Bool {
@@ -516,4 +608,5 @@ enum GameSystem: String, CaseIterable, Identifiable, Codable {
             && head.prefix(64 << 10).range(of: Data("RESET".utf8)) != nil
             && head.prefix(64 << 10).range(of: Data("ROMVER".utf8)) != nil
     }
+#endif
 }

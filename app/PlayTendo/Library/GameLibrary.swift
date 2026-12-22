@@ -119,7 +119,11 @@ final class GameLibrary: ObservableObject {
     }
 
     /// Consoles dont le moteur sait changer de disque en cours de partie (menu pause › DISQUE).
+#if PLAYTENDO_APPSTORE
+    nonisolated private static let multiDiscSystems: Set<GameSystem> = [.psx]
+#else
     nonisolated private static let multiDiscSystems: Set<GameSystem> = [.psx, .gameCube]
+#endif
 
     /// Mention du disque dans un nom de fichier : « (Disc 2) », « (Disque 2) », « (CD 2) », « (Disc 2 of 3) ».
     nonisolated private static let discTag = try! NSRegularExpression(
@@ -335,8 +339,6 @@ final class GameLibrary: ObservableObject {
         case .noGame: importFailuresPending.append(tr("\(name) : aucun jeu reconnu dans l'archive"))
         case .cia3DS:
             importFailuresPending.append(tr("\(name) : jeu 3DS au format .cia (à installer), pas encore pris en charge ; il faut un .3ds ou .cci décrypté"))
-        case .unavailableConsole(let system):
-            importFailuresPending.append(tr("\(name) : jeu \(system.name), console absente de cette version de PlayTendo"))
         case nil: if let failure { importFailuresPending.append(tr("\(name) : \(failure)")) }
         }
         // Le jeu ajouté apparaît tout de suite, sans attendre la fin des autres.
@@ -406,8 +408,6 @@ final class GameLibrary: ObservableObject {
         case noGame
         /// Jeu 3DS au format d'installation .cia (seul ou dans une archive) : le moteur libretro ne l'ouvre pas.
         case cia3DS
-        /// Jeu d'une console absente de cette version de l'app (version App Store : PS2, GameCube, Wii).
-        case unavailableConsole(GameSystem)
     }
 
     /// Ce qu'a fait l'import d'un fichier, pour le journal.
@@ -435,7 +435,6 @@ final class GameLibrary: ObservableObject {
         case .unsupported: line += "format non reconnu"
         case .noGame: line += "aucun jeu reconnu"
         case .cia3DS: line += "jeu 3DS en .cia, non pris en charge"
-        case .unavailableConsole(let system): line += "jeu \(system.shortName), console absente de cette version"
         case nil: line += "échec : \(failure ?? "?")"
         }
         if stats.written > 0 {
@@ -475,8 +474,8 @@ final class GameLibrary: ObservableObject {
             return try importArchive(url, stats: &stats, update: update)
         }
         if ext == "cia" { return .cia3DS }
-        // Jeu d'une console absente de cette version (version App Store : PS2, GameCube, Wii) : rien n'est copié.
-        if let system = GameSystem.detectAny(url), !system.isAvailable { return .unavailableConsole(system) }
+        // Fichier d'un format de jeu dont le contenu n'est celui d'aucune console de l'app : rien n'est copié.
+        if GameSystem.forExtension(ext) != nil, GameSystem.detect(url) == nil { return .unsupported }
         stats.format = "copie"
         guard let destination = destination(forFileNamed: url.lastPathComponent) else { return .unsupported }
         // Comparaison des chemins réels : l'app Fichiers peut donner « /private/var/… » pour « /var/… ».
@@ -662,8 +661,8 @@ final class GameLibrary: ObservableObject {
         var added = 0
         var present = 0
         var hasCIA = false
-        /// Console d'un jeu de l'archive absente de cette version (version App Store), s'il y en avait un.
-        var unavailable: GameSystem?
+        /// Fichier d'un format de jeu dont le contenu n'est celui d'aucune console de l'app (pas gardé).
+        var unreadable = false
         var files: [URL] = []
         /// Fichiers décompressés dans `staging` (chemins dans l'archive), à mettre à leur place à la fin.
         var staged: [String] = []
@@ -732,10 +731,10 @@ final class GameLibrary: ObservableObject {
             }
             stats.written += written
             stats.files += 1
-            // Jeu d'une console absente de cette version (version App Store : PS2, GameCube, Wii) : pas gardé.
-            if !toBIOS, let system = GameSystem.detectAny(target), !system.isAvailable {
+            // Fichier d'un format de jeu dont le contenu n'est celui d'aucune console de l'app : pas gardé.
+            if !toBIOS, GameSystem.forExtension(target.pathExtension) != nil, GameSystem.detect(target) == nil {
                 try? manager.removeItem(at: target)
-                unavailable = system
+                unreadable = true
                 continue
             }
             added += 1
@@ -748,7 +747,7 @@ final class GameLibrary: ObservableObject {
         }
         if added > 0 { return .added(added, files) }
         if present > 0 { return .alreadyThere(files) }
-        if let unavailable { return .unavailableConsole(unavailable) }
+        if unreadable { return .unsupported }
         return hasCIA ? .cia3DS : .noGame
     }
 
@@ -889,6 +888,9 @@ final class GameLibrary: ObservableObject {
     /// Un BIOS PS2 (nom variable, reconnu à son contenu) arrivé dans Jeux est rangé dans BIOS.
     @discardableResult
     nonisolated private static func moveIfPS2BIOS(_ url: URL) -> Bool {
+#if PLAYTENDO_APPSTORE
+        false
+#else
         guard GameSystem.isPS2BIOS(url) else { return false }
         do {
             try moveToBIOS(url)
@@ -898,6 +900,7 @@ final class GameLibrary: ObservableObject {
             PTLogLine("BIOS PS2 \(url.lastPathComponent) : rangement impossible (\(error.localizedDescription))")
             return false
         }
+#endif
     }
 
     /// Range `url` dans BIOS sous son nom, à la place d'un fichier du même nom s'il y en a un. Rien n'est effacé avant
@@ -968,8 +971,10 @@ final class GameLibrary: ObservableObject {
         // Firmware PS Vita (PSVUPDAT.PUP, polices PSP2UPDAT.PUP) : nom gardé tel quel.
         if ext == "pup" { return Paths.bios.appendingPathComponent(name) }
 #endif
+#if !PLAYTENDO_APPSTORE
         // BIOS PS2 au format « .ROM0 » (les « .BIN » sont reconnus à leur contenu, après la copie).
         if ext == "rom0" { return Paths.bios.appendingPathComponent(name) }
+#endif
         guard GameSystem.forExtension(ext) != nil || GameSystem.companionExtensions.contains(ext)
                 || RomPatch.extensions.contains(ext) else { return nil }
         return Paths.games.appendingPathComponent(name)
@@ -1119,11 +1124,17 @@ private struct DetectionCache: Codable {
 
     private static let file = Paths.support.appendingPathComponent("Bibliotheque/consoles.json")
 
-    private enum CodingKeys: String, CodingKey { case entries }
+    /// Consoles de la version qui a écrit le cache : les deux versions de l'app (complète, App Store) peuvent
+    /// s'installer l'une par-dessus l'autre et ne reconnaissent pas les mêmes consoles ; l'autre repart de zéro.
+    private var edition = Self.currentEdition
+    private static let currentEdition = GameSystem.displayOrder.map(\.rawValue).joined(separator: ",")
+
+    private enum CodingKeys: String, CodingKey { case entries, edition }
 
     static func load() -> DetectionCache {
         guard let data = try? Data(contentsOf: file),
-              let cache = try? JSONDecoder().decode(DetectionCache.self, from: data) else { return DetectionCache() }
+              let cache = try? JSONDecoder().decode(DetectionCache.self, from: data),
+              cache.edition == currentEdition else { return DetectionCache() }
         return cache
     }
 
@@ -1133,15 +1144,11 @@ private struct DetectionCache: Codable {
         let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
         let size = values?.fileSize ?? -1
         let modified = values?.contentModificationDate?.timeIntervalSince1970 ?? 0
-        // Le cache garde la vraie console, même absente de cette version (version App Store : PS2, GameCube, Wii),
-        // pour rester juste quand l'une et l'autre version s'installent par-dessus ; elle est filtrée à la lecture.
-        if let entry = entries[path], entry.size == size, entry.modified == modified {
-            return entry.system.flatMap { $0.isAvailable ? $0 : nil }
-        }
-        let system = GameSystem.detectAny(url)
+        if let entry = entries[path], entry.size == size, entry.modified == modified { return entry.system }
+        let system = GameSystem.detect(url)
         entries[path] = Entry(size: size, modified: modified, system: system)
         changed = true
-        return system.flatMap { $0.isAvailable ? $0 : nil }
+        return system
     }
 
     /// Enregistré si quelque chose a changé ; les fichiers disparus sont oubliés.

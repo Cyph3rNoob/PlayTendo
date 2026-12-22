@@ -11,6 +11,10 @@ Site : **[playtendo.me](https://playtendo.me)**
 
 > Aucun jeu ni BIOS n'est fourni : utilise les tiens. App non affiliée à Nintendo ni à Sony.
 
+> **Version App Store** : compilée à part depuis ce même code (réglage `PLAYTENDO_APPSTORE`, `scripts/build_appstore.sh`),
+> elle ne contient que la NES, la Super Nintendo, la N64, les Game Boy, la GBA, la DS, la 3DS, la PlayStation et la PSP,
+> sans JIT ; le code des autres consoles et du mode turbo n'y est pas compilé. Aide : [playtendo.me/app-store](https://playtendo.me/app-store/).
+
 ## Télécharger
 
 Les versions prêtes à installer sont dans **[Releases](../../releases)** :
@@ -65,8 +69,8 @@ Documents.
 - **Commandes** : boutons à l'écran déplaçables et redimensionnables (iPhone, iPad), clavier par console (Mac),
   manettes Bluetooth ou USB (Switch, Xbox, PlayStation) avec touches sur mesure, vibrations.
 - **Skins** (iPhone, iPad) : import des skins Delta (.deltaskin) et Manic EMU (.manicskin), un skin par console,
-  choisi dans le menu pause ; 9 skins livrés avec la version App Store, partagés par leurs auteurs (crédits dans
-  **À propos**).
+  choisi dans le menu pause ; skins livrés avec l'app, partagés par leurs auteurs (crédits dans **À propos** ;
+  la version App Store n'a que ceux sans logo de marque).
 - **2 Joueurs** : branche une deuxième manette et elle joue le joueur 2 sur les consoles de salon (NES, Super Nintendo, N64, PlayStation, PS2, GameCube, Wii).
 - **Ensemble** : câble link Game Boy / Color entre deux appareils proches (l'hôte accepte chaque appareil), DS en
   ligne par des serveurs de passionnés (Kaeru WFC), succès RetroAchievements.

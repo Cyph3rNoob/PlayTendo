@@ -19,8 +19,10 @@ enum GameIdentifier {
         switch system {
         case .psx: return GameKeys(serials: discSerial(url, system: system).map { [$0] } ?? [])
         case .psp: return GameKeys(serials: discSerial(url, system: system).map { [$0] } ?? [])
+#if !PLAYTENDO_APPSTORE
         case .ps2: return GameKeys(serials: discSerial(url, system: system).map { [$0] } ?? [])
         case .gameCube, .wii: return GameKeys(serials: nintendoDiscKeys(url))
+#endif
         case .n3ds: return GameKeys(serials: n3dsProductCode(url).map { [$0] } ?? [])
         default: return cartridgeKeys(url, system: system)
         }
@@ -120,7 +122,7 @@ enum GameIdentifier {
         case "cso":
             guard let reader = CSOReader(url: url) else { return nil }
             let iso = ISO9660(reader: reader)
-            return system == .ps2 ? ps1Serial(iso) : pspSerial(iso)
+            return system.isPS2 ? ps1Serial(iso) : pspSerial(iso)
         case "pbp":
             return pbpSerial(url)
         default:
@@ -185,6 +187,7 @@ enum GameIdentifier {
         String(serial.uppercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) && $0.isASCII })
     }
 
+#if !PLAYTENDO_APPSTORE
     // MARK: Disques GameCube / Wii
 
     /// Les 32 premiers octets d'un disque GameCube ou Wii (identifiant « GZLP01 », version en octet 7, nombres
@@ -216,6 +219,7 @@ enum GameIdentifier {
         let version = header[7]
         return version > 0 ? ["\(code)R\(version)", code] : [code]
     }
+#endif
 
     // MARK: 3DS
 

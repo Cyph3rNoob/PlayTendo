@@ -112,6 +112,7 @@ enum Paths {
         }
     }
 
+#if !PLAYTENDO_APPSTORE
     /// Dossier interne du moteur PS2 (réglages, journal `logs/emulog.txt`, caches). Ses BIOS sont dans BIOS
     /// avec les autres, ses cartes mémoire dans Sauvegardes/PS2.
     static let ps2Engine = support
@@ -122,6 +123,7 @@ enum Paths {
     /// interne de la console).
     static let dolphinEngine = support
         .appendingPathComponent("Systeme/Dolphin", isDirectory: true)
+#endif
 
 #if PLAYTENDO_VITA
     /// Dossier interne du moteur PS Vita : la mémoire de la console (`vita/` : firmware, jeux installés et
@@ -313,6 +315,26 @@ enum Paths {
         }
     }
 
+    /// Lignes du Lisez-moi propres à la version complète (PS2, GameCube, Wii) : vides dans la version App Store.
+    private typealias ReadmeFull = (ps2Games: String, discGames: String, ps2BIOS: String)
+#if PLAYTENDO_APPSTORE
+    private static let readmeFull: ReadmeFull = ("", "", "")
+    private static let readmeFullEnglish: ReadmeFull = ("", "", "")
+#else
+    private static let readmeFull: ReadmeFull = (
+        "  PlayStation 2 .iso .chd .cso\n",
+        "  GameCube et Wii .iso .rvz .gcm .wbfs .wia .ciso .gcz\n",
+        "  PlayStation 2 (obligatoire) : le BIOS de ta console, fichier .bin de 4 Mo\n"
+            + "    (« SCPH-70004… », n'importe quel nom, PlayTendo le reconnaît),\n"
+            + "    ou dans l'app : Réglages › BIOS et firmwares › Importer un BIOS PS2\n")
+    private static let readmeFullEnglish: ReadmeFull = (
+        "  PlayStation 2 .iso .chd .cso\n",
+        "  GameCube and Wii .iso .rvz .gcm .wbfs .wia .ciso .gcz\n",
+        "  PlayStation 2 (required): your console's BIOS, a 4 MB .bin file\n"
+            + "    (“SCPH-70004…”, any name, PlayTendo recognizes it),\n"
+            + "    or in the app: Settings › BIOS and firmware › Import a PS2 BIOS\n")
+#endif
+
     private static let readmeText = """
     PlayTendo — où ranger quoi
 
@@ -321,9 +343,11 @@ enum Paths {
       NES .nes · Super Nintendo .sfc .smc · Nintendo 64 .z64 .n64 .v64
       Game Boy .gb · Game Boy Color .gbc · Game Boy Advance .gba · Nintendo DS .nds
       PlayStation .chd .pbp .m3u, ou .cue avec ses fichiers .bin
-      PlayStation 2 .iso .chd .cso
+
+    """ + readmeFull.ps2Games + """
       PlayStation Portable .iso .cso .pbp
-      GameCube et Wii .iso .rvz .gcm .wbfs .wia .ciso .gcz
+
+    """ + readmeFull.discGames + """
       Nintendo 3DS .3ds .cci .cxi .3dsx (jeux décryptés)
       Homebrews 3DS : importe leur archive avec « + » ; son dossier 3ds/ (données)
         va sur la carte SD de la 3DS : Sauvegardes/3DS/Azahar/sdmc
@@ -337,11 +361,8 @@ enum Paths {
       PlayStation : scph5501.bin (ou scph1001.bin…)
       Nintendo DS : bios7.bin, bios9.bin, firmware.bin
       Game Boy Advance : gba_bios.bin
-      PlayStation 2 (obligatoire) : le BIOS de ta console, fichier .bin de 4 Mo
-        (« SCPH-70004… », n'importe quel nom, PlayTendo le reconnaît),
-        ou dans l'app : Réglages › BIOS et firmwares › Importer un BIOS PS2
 
-    """ + readmeVitaBIOS + """
+    """ + readmeFull.ps2BIOS + readmeVitaBIOS + """
 
     Sauvegardes
       Les sauvegardes de tes jeux. Copie ce dossier pour les mettre à l'abri.
@@ -359,9 +380,11 @@ enum Paths {
       NES .nes · Super Nintendo .sfc .smc · Nintendo 64 .z64 .n64 .v64
       Game Boy .gb · Game Boy Color .gbc · Game Boy Advance .gba · Nintendo DS .nds
       PlayStation .chd .pbp .m3u, or .cue with its .bin files
-      PlayStation 2 .iso .chd .cso
+
+    """ + readmeFullEnglish.ps2Games + """
       PlayStation Portable .iso .cso .pbp
-      GameCube and Wii .iso .rvz .gcm .wbfs .wia .ciso .gcz
+
+    """ + readmeFullEnglish.discGames + """
       Nintendo 3DS .3ds .cci .cxi .3dsx (decrypted games)
       3DS homebrew: import its archive with “+”; its 3ds/ folder (data)
         goes to the 3DS SD card: Sauvegardes/3DS/Azahar/sdmc
@@ -375,11 +398,8 @@ enum Paths {
       PlayStation: scph5501.bin (or scph1001.bin…)
       Nintendo DS: bios7.bin, bios9.bin, firmware.bin
       Game Boy Advance: gba_bios.bin
-      PlayStation 2 (required): your console's BIOS, a 4 MB .bin file
-        (“SCPH-70004…”, any name, PlayTendo recognizes it),
-        or in the app: Settings › BIOS and firmware › Import a PS2 BIOS
 
-    """ + readmeVitaBIOSEnglish + """
+    """ + readmeFullEnglish.ps2BIOS + readmeVitaBIOSEnglish + """
 
     Sauvegardes (saves)
       Your games' saves. Copy this folder to keep them safe.
