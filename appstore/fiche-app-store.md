@@ -416,10 +416,12 @@ PlayTendo si basa su motori open source (licenze GPL, MPL): l'elenco e le relati
 
 ## Confidentialité de l'app (questionnaire « App Privacy »)
 
-PlayTendo lui-même ne collecte rien ; les réponses viennent du kit de pubs de Google (AdMob), d'après la page de Google
+Réponses venant du kit de pubs de Google (AdMob), d'après la page de Google
 « Data disclosure » pour l'App Store (à relire au moment de remplir : Google la met à jour).
 
-**Collectez-vous des données ?** Oui (par un partenaire : Google AdMob).
+Plus les rapports de problème de la 1.2 (Réglages › Un souci ? › Envoyer un rapport : journal + e-mail et message facultatifs), déclarés le 2026-12-24.
+
+**Collectez-vous des données ?** Oui (Google AdMob, et les rapports de problème).
 
 | Type de donnée | Utilisation | Liée à l'identité ? | Sert au suivi ? |
 |---|---|---|---|
@@ -429,10 +431,12 @@ PlayTendo lui-même ne collecte rien ; les réponses viennent du kit de pubs de 
 | Interactions avec le produit | Publicité tierce, analyse | Non | Oui |
 | Données de plantage | Publicité tierce, analyse | Non | Non |
 | Données de performance | Publicité tierce, analyse | Non | Non |
-| Autres données de diagnostic | Publicité tierce, analyse | Non | Non |
+| Autres données de diagnostic | Publicité tierce, analyse, fonctionnalité de l'app (journal des rapports) | Oui (un rapport peut contenir l'e-mail) | Non |
+| Coordonnées › Adresse e-mail (rapport, facultatif) | Fonctionnalité de l'app | Oui | Non |
+| Contenu utilisateur › Assistance client (message du rapport, facultatif) | Fonctionnalité de l'app | Oui | Non |
 
-Rien d'autre : pas de nom, d'e-mail, de contacts, de photos, de paiement (l'achat passe par Apple), d'historique de
-navigation. Les jeux et sauvegardes ne quittent pas l'appareil.
+Rien d'autre : pas de nom, de contacts, de photos, de paiement (l'achat passe par Apple), d'historique de
+navigation. Les jeux et sauvegardes ne quittent pas l'appareil. Rapports gardés au plus 6 mois (page de confidentialité).
 
 ---
 
