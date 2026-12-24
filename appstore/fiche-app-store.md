@@ -38,7 +38,7 @@ EN : `One library for your retro games, with box art, save states, rewind and co
 
 ## Nouveautés de la version 1.2 (« Nouveautés de cette version »)
 
-(1.1 soumise le 2026-12-17 avec son propre texte, sans les noms Delta ni Manic.)
+(1.1 refusée le 2026-12-17, jamais publiée : la 1.2 reprend aussi ses nouveautés — skins, PPSSPP 2.0, iPhone Duo.)
 
 FR :
 ```
@@ -47,6 +47,9 @@ FR :
 • PlayTendo parle maintenant espagnol, portugais (Brésil), allemand et italien.
 • Shaders : plus de 25 effets d'écran (télé cathodique, écran de Game Boy, lissage des pixels, signal NTSC…), à choisir pour chaque console dans le menu pause › IMAGE › Filtre. Tu peux aussi ajouter tes propres shaders RetroArch dans Réglages › Shaders.
 • Textures HD : ajoute des packs de textures créés par des fans pour la NES, la N64, la PSP et la 3DS, dans Réglages › Textures HD. La console est reconnue toute seule.
+• Skins : 9 skins de manette inclus, et tes propres skins à importer dans Réglages › Skins, puis à choisir dans le menu pause › Skin.
+• PSP : nouveau moteur PPSSPP 2.0.
+• iPhone Duo : affichage adapté, plié comme déplié.
 • Corrections et améliorations.
 ```
 
@@ -57,6 +60,9 @@ EN :
 • PlayTendo now also speaks Spanish, Portuguese (Brazil), German and Italian.
 • Shaders: more than 25 screen effects (CRT TV, Game Boy screen, pixel smoothing, NTSC signal…), chosen per console in the pause menu › PICTURE › Filter. You can also add your own RetroArch shaders in Settings › Shaders.
 • HD Textures: add fan-made texture packs for NES, N64, PSP and 3DS in Settings › HD Textures. The console is detected automatically.
+• Skins: 9 controller skins included, and import your own in Settings › Skins, then pick one in the pause menu › Skin.
+• PSP: new PPSSPP 2.0 engine.
+• iPhone Duo: adapted display, folded or unfolded.
 • Bug fixes and improvements.
 ```
 
@@ -166,6 +172,9 @@ Nouveautés de cette version :
 • PlayTendo ahora también habla español, portugués (Brasil), alemán e italiano.
 • Shaders: más de 25 efectos de pantalla (televisor CRT, pantalla de Game Boy, suavizado de píxeles, señal NTSC…), para elegir en cada consola en el menú de pausa › IMAGEN › Filtro. También puedes añadir tus propios shaders de RetroArch en Ajustes › Shaders.
 • Texturas HD: añade packs de texturas creados por fans para NES, N64, PSP y 3DS en Ajustes › Texturas HD. La consola se detecta sola.
+• Skins: 9 skins de mando incluidos, e importa los tuyos en Ajustes › Skins, y luego elígelos en el menú de pausa › Skin.
+• PSP: nuevo motor PPSSPP 2.0.
+• iPhone Duo: pantalla adaptada, plegado o desplegado.
 • Correcciones y mejoras.
 ```
 
@@ -223,6 +232,9 @@ Nouveautés de cette version :
 • O PlayTendo agora também fala espanhol, português (Brasil), alemão e italiano.
 • Shaders: mais de 25 efeitos de tela (TV de tubo, tela de Game Boy, suavização de pixels, sinal NTSC…), para escolher em cada console no menu de pausa › IMAGEM › Filtro. Você também pode adicionar seus próprios shaders do RetroArch em Ajustes › Shaders.
 • Texturas HD: adicione pacotes de texturas feitos por fãs para NES, N64, PSP e 3DS em Ajustes › Texturas HD. O console é reconhecido sozinho.
+• Skins: 9 skins de controle incluídas, e importe as suas em Ajustes › Skins, depois escolha no menu de pausa › Skin.
+• PSP: novo motor PPSSPP 2.0.
+• iPhone Duo: tela adaptada, dobrado ou aberto.
 • Correções e melhorias.
 ```
 
@@ -280,6 +292,9 @@ Nouveautés de cette version :
 • PlayTendo spricht jetzt auch Spanisch, Portugiesisch (Brasilien), Deutsch und Italienisch.
 • Shader: über 25 Bildschirmeffekte (Röhrenfernseher, Game-Boy-Display, Pixelglättung, NTSC-Signal…), pro Konsole wählbar im Pausenmenü › BILD › Filter. Eigene RetroArch-Shader kannst du unter Einstellungen › Shader hinzufügen.
 • HD-Texturen: Füge unter Einstellungen › HD-Texturen von Fans erstellte Texturpakete für NES, N64, PSP und 3DS hinzu. Die Konsole wird automatisch erkannt.
+• Skins: 9 Controller-Skins enthalten, eigene Skins importierst du unter Einstellungen › Skins und wählst sie im Pausenmenü › Skin.
+• PSP: neuer Emulator-Kern PPSSPP 2.0.
+• iPhone Duo: angepasste Anzeige, zugeklappt wie aufgeklappt.
 • Fehlerbehebungen und Verbesserungen.
 ```
 
@@ -337,6 +352,9 @@ Nouveautés de cette version :
 • PlayTendo ora parla anche spagnolo, portoghese (Brasile), tedesco e italiano.
 • Shader: oltre 25 effetti schermo (TV a tubo catodico, schermo del Game Boy, levigatura dei pixel, segnale NTSC…), da scegliere per ogni console nel menu di pausa › IMMAGINE › Filtro. Puoi anche aggiungere i tuoi shader di RetroArch in Impostazioni › Shader.
 • Texture HD: aggiungi pacchetti di texture creati dai fan per NES, N64, PSP e 3DS in Impostazioni › Texture HD. La console viene riconosciuta da sola.
+• Skin: 9 skin dei controlli incluse, e importa le tue in Impostazioni › Skin, poi sceglile nel menu di pausa › Skin.
+• PSP: nuovo motore PPSSPP 2.0.
+• iPhone Duo: schermo adattato, chiuso o aperto.
 • Correzioni e miglioramenti.
 ```
 
@@ -450,7 +468,7 @@ No just-in-time compilation (JIT) is used: all engines run in interpreter mode. 
 PlayTendo's source code is public under GPL-3.0: https://github.com/Cyph3rNoob/PlayTendo. The same repository also builds a separate version for computers and sideloading that has more systems; that code is removed at compile time from the App Store build (PLAYTENDO_APPSTORE build setting), so it is not present in this binary at all.
 No account is required. RetroAchievements sign-in (Settings › Online) is optional and uses the user's own retroachievements.org account.
 
-Skins: the 9 controller skins included in the app were made by their authors (aphaits, starvingartist), who allow them to be reused and shared with credit, and carry no console maker logo or trademark; they are credited in Settings › Skins and in About › Credits. Users can also import their own Delta (.deltaskin) or Manic EMU (.manicskin) skin files from Settings › Skins.
+Skins: the 9 controller skins included in the app were made by their authors (aphaits, starvingartist), who allow them to be reused and shared with credit. They carry no console maker logo; the only marking is the system name "PSP" on the PSP skin, which identifies the supported system, like the system names in the app description; they are credited in Settings › Skins and in About › Credits. Users can also import their own Delta (.deltaskin) or Manic EMU (.manicskin) skin files from Settings › Skins.
 ```
 
 ---

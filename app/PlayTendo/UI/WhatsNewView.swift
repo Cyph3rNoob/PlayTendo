@@ -26,6 +26,8 @@ enum WhatsNew {
                  text: tr("Effets d'écran CRT, LCD et plus, ou les tiens : menu pause › IMAGE › Filtre, et Réglages › Shaders.")),
             Line(icon: "photo.stack", title: tr("Textures HD"),
                  text: tr("Packs de textures HD faits par des fans pour la NES, la N64, la PSP et la 3DS : Réglages › Textures HD.")),
+            Line(icon: "paintbrush", title: tr("Skins"),
+                 text: tr("9 skins de manette inclus, et tes propres skins : Réglages › Skins, puis menu pause › Skin.")),
             Line(icon: "wrench.and.screwdriver", title: "", text: tr("Corrections et améliorations.")),
         ]
     }

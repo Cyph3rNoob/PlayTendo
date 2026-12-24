@@ -21,7 +21,7 @@ What we changed in version 1.2:
 3. The introduction screens and the Settings only show what the app actually does.
 4. The app supports exactly these systems: NES, Super Nintendo, Nintendo 64, Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, Nintendo 3DS, PlayStation and PSP. All engines run without JIT.
 5. Our support URL now points to a page dedicated to the App Store app: https://playtendo.me/app-store/
-6. The included controller skins no longer show any console maker's logo or trademark.
+6. The included controller skins no longer show any console maker's logo; the only marking left is the system name "PSP" on the PSP skin, which identifies the supported system.
 
 The App Review notes of version 1.2 describe how to test the app with a free homebrew game. We are happy to answer any question.
 
